@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Barber;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+class FavoriteController extends Controller
+{
+    public function toggle(Request $request, Barber $barber)
+    {
+        $user = Auth::user();
+        
+        $user->favoriteBarbers()->toggle($barber->id);
+
+        return back()->with('success', 'Favorites updated.');
+    }
+
+    public function index()
+    {
+        $user = Auth::user();
+        
+        $favorites = $user->favoriteBarbers()->with('user')->get();
+
+        return inertia('Client/Favorites', [
+            'favorites' => $favorites
+        ]);
+    }
+}

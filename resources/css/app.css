@@ -4,8 +4,34 @@
 @source '../../storage/framework/views/*.php';
 @source '../**/*.blade.php';
 @source '../**/*.js';
+@source '../**/*.jsx';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    
+    --color-barber-white: #FFFFFF;
+    --color-barber-red: #C1121F;
+    --color-barber-blue: #003049;
+    --color-barber-gray: #F8F9FA;
+    --color-barber-black: #111111;
+    
+    --color-primary: var(--color-barber-blue);
+    --color-secondary: var(--color-barber-red);
+    --color-accent: var(--color-barber-red);
+    --color-background: var(--color-barber-gray);
+    --color-surface: var(--color-barber-white);
+    
+    /* Dark mode variants */
+    --color-background-dark: #0f172a;
+    --color-surface-dark: #1e293b;
+}
+
+@layer base {
+    body {
+        @apply bg-[var(--color-background)] text-[var(--color-barber-black)] font-sans antialiased;
+    }
+    
+    .dark body {
+        @apply bg-[var(--color-background-dark)] text-white;
+    }
 }
