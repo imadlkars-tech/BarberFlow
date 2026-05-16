@@ -29,7 +29,23 @@ class ReservationConfirmed extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
-        return ['mail', 'database'];
+        // We use our custom notification storage logic instead of the default Laravel database channel
+        $this->saveToCustomDatabase($notifiable);
+
+        return ['mail'];
+    }
+
+    /**
+     * Save notification to our custom 'notifications' table.
+     */
+    protected function saveToCustomDatabase($notifiable)
+    {
+        \App\Models\Notification::create([
+            'user_id' => $notifiable->id,
+            'title' => 'Appointment Confirmed',
+            'message' => 'Your reservation for ' . $this->reservation->reservation_date . ' at ' . $this->reservation->start_time . ' has been confirmed.',
+            'is_read' => false,
+        ]);
     }
 
     /**
@@ -45,18 +61,5 @@ class ReservationConfirmed extends Notification implements ShouldQueue
                     ->line('Time: ' . $this->reservation->start_time)
                     ->action('View Dashboard', url('/dashboard'))
                     ->line('Thank you for using BarberFlow!');
-    }
-
-    /**
-     * Get the array representation of the notification.
-     *
-     * @return array<string, mixed>
-     */
-    public function toArray(object $notifiable): array
-    {
-        return [
-            'reservation_id' => $this->reservation->id,
-            'message' => 'Reservation confirmed for ' . $this->reservation->reservation_date,
-        ];
     }
 }

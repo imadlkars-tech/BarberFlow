@@ -6,6 +6,7 @@ use App\Models\Reservation;
 use App\Services\ReservationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Carbon\Carbon;
 
@@ -80,39 +81,25 @@ class ReservationController extends Controller
         ]);
 
         try {
-            // Strictly enforce barber's schedule availability (prevents rescheduling to closed days)
-            $this->reservationService->ensureAvailability(
-                $reservation->barber_id,
-                $data['reservation_date'],
-                $data['start_time'],
-                $data['end_time']
-            );
+            DB::transaction(function () use ($reservation, $data) {
+                // Strictly enforce barber's schedule availability and check for conflicts with buffer time
+                $this->reservationService->validateAvailability(
+                    $reservation->barber_id,
+                    $data['reservation_date'],
+                    $data['start_time'],
+                    $data['end_time'],
+                    $reservation->id // Exclude current reservation
+                );
+
+                $reservation->update([
+                    'reservation_date' => $data['reservation_date'],
+                    'start_time' => $data['start_time'],
+                    'end_time' => $data['end_time'],
+                ]);
+            });
         } catch (\Exception $e) {
             return back()->withErrors(['error' => $e->getMessage()]);
         }
-
-        // Check for conflicts (exclude current reservation)
-        $conflict = Reservation::where('barber_id', $reservation->barber_id)
-            ->where('reservation_date', $data['reservation_date'])
-            ->where('id', '!=', $reservation->id)
-            ->whereIn('status', ['pending', 'confirmed'])
-            ->where(function ($query) use ($data) {
-                $query->where(function ($q) use ($data) {
-                    $q->where('start_time', '<', $data['end_time'])
-                      ->where('end_time', '>', $data['start_time']);
-                });
-            })
-            ->exists();
-
-        if ($conflict) {
-            return back()->withErrors(['error' => 'This time slot conflicts with another booking.']);
-        }
-
-        $reservation->update([
-            'reservation_date' => $data['reservation_date'],
-            'start_time' => $data['start_time'],
-            'end_time' => $data['end_time'],
-        ]);
 
         return redirect()->route('reservations.index')
             ->with('success', 'Reservation rescheduled successfully.');
@@ -133,6 +120,7 @@ class ReservationController extends Controller
         }
 
         $reservation->update(['status' => 'confirmed']);
+        $reservation->user->notify(new \App\Notifications\ReservationConfirmed($reservation));
 
         return back()->with('success', 'Reservation confirmed successfully.');
     }

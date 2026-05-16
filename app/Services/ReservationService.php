@@ -50,52 +50,65 @@ class ReservationService
      */
     public function createReservation(array $data)
     {
-        $barberId = $data['barber_id'];
-        $date = $data['reservation_date'];
-        $startTime = $data['start_time'];
-        $endTime = $data['end_time'];
+        return DB::transaction(function () use ($data) {
+            $this->validateAvailability(
+                $data['barber_id'],
+                $data['reservation_date'],
+                $data['start_time'],
+                $data['end_time']
+            );
 
-        $barber = Barber::findOrFail($barberId);
-        $buffer = $barber->buffer_time_minutes ?? 0;
-
-        $this->ensureAvailability($barberId, $date, $startTime, $endTime);
-
-        return DB::transaction(function () use ($data, $barberId, $date, $startTime, $endTime, $buffer) {
-            // 2. Prevent Double Booking with Atomic Check
-            $checkStartTime = Carbon::parse($startTime)->subMinutes($buffer)->toTimeString();
-            $checkEndTime = Carbon::parse($endTime)->addMinutes($buffer)->toTimeString();
-
-            $conflict = Reservation::where('barber_id', $barberId)
-                ->where('reservation_date', $date)
-                ->whereIn('status', ['pending', 'confirmed'])
-                ->where(function ($query) use ($checkStartTime, $checkEndTime) {
-                    $query->where(function ($q) use ($checkStartTime, $checkEndTime) {
-                        $q->where('start_time', '>', $checkStartTime)
-                          ->where('start_time', '<', $checkEndTime);
-                    })
-                    ->orWhere(function ($q) use ($checkStartTime, $checkEndTime) {
-                        $q->where('end_time', '>', $checkStartTime)
-                          ->where('end_time', '<', $checkEndTime);
-                    })
-                    ->orWhere(function ($q) use ($checkStartTime, $checkEndTime) {
-                        $q->where('start_time', '<=', $checkStartTime)
-                          ->where('end_time', '>=', $checkEndTime);
-                    });
-                })
-                ->lockForUpdate() // Prevents race conditions
-                ->exists();
-
-            if ($conflict) {
-                throw new Exception("This time slot is already reserved or conflicts with another booking.");
-            }
-
-            // 3. Ensure total_price is set (safety check)
+            // Ensure total_price is set (safety check)
             if (!isset($data['total_price'])) {
                 $data['total_price'] = 25.00; // Standard haircut price fallback
             }
 
-            // 4. Create Reservation
             return Reservation::create($data);
         });
+    }
+
+    /**
+     * Validate availability including regular schedule, exceptions, and overlaps with buffer time.
+     */
+    public function validateAvailability($barberId, $date, $startTime, $endTime, $excludeId = null)
+    {
+        // 1. Check Working Hours
+        $this->ensureAvailability($barberId, $date, $startTime, $endTime);
+
+        $barber = Barber::findOrFail($barberId);
+        $buffer = $barber->buffer_time_minutes ?? 0;
+
+        // 2. Check for Overlaps with Atomic Locking
+        $checkStartTime = Carbon::parse($startTime)->subMinutes($buffer)->toTimeString();
+        $checkEndTime = Carbon::parse($endTime)->addMinutes($buffer)->toTimeString();
+
+        $query = Reservation::where('barber_id', $barberId)
+            ->where('reservation_date', $date)
+            ->whereIn('status', ['pending', 'confirmed']);
+
+        if ($excludeId) {
+            $query->where('id', '!=', $excludeId);
+        }
+
+        $conflict = $query->where(function ($query) use ($checkStartTime, $checkEndTime) {
+                $query->where(function ($q) use ($checkStartTime, $checkEndTime) {
+                    $q->where('start_time', '>', $checkStartTime)
+                      ->where('start_time', '<', $checkEndTime);
+                })
+                ->orWhere(function ($q) use ($checkStartTime, $checkEndTime) {
+                    $q->where('end_time', '>', $checkStartTime)
+                      ->where('end_time', '<', $checkEndTime);
+                })
+                ->orWhere(function ($q) use ($checkStartTime, $checkEndTime) {
+                    $q->where('start_time', '<=', $checkStartTime)
+                      ->where('end_time', '>=', $checkEndTime);
+                });
+            })
+            ->lockForUpdate() // Prevents race conditions
+            ->exists();
+
+        if ($conflict) {
+            throw new Exception("This time slot is already reserved or conflicts with another booking.");
+        }
     }
 }

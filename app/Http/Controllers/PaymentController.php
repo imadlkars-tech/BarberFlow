@@ -21,6 +21,11 @@ class PaymentController extends Controller
             return redirect()->route('dashboard')->with('error', 'This reservation is already processed.');
         }
 
+        // Check if a completed payment already exists to prevent duplicate charges
+        if ($reservation->payment()->where('status', 'completed')->exists()) {
+            return redirect()->route('dashboard')->with('error', 'This reservation is already paid.');
+        }
+
         // 2. Setup Stripe
         $stripeKey = config('services.stripe.secret') ?? env('STRIPE_SECRET');
         if (!$stripeKey) {
@@ -68,7 +73,13 @@ class PaymentController extends Controller
             $session = Session::retrieve($sessionId);
 
             if ($session->payment_status === 'paid') {
+                // Prevent duplicate processing if already confirmed (e.g. page refresh)
+                if ($reservation->status === 'confirmed' && $reservation->payment()->where('status', 'completed')->exists()) {
+                    return redirect()->route('dashboard')->with('success', 'Payment already verified.');
+                }
+
                 $reservation->update(['status' => 'confirmed']);
+                $reservation->user->notify(new \App\Notifications\ReservationConfirmed($reservation));
 
                 Payment::create([
                     'reservation_id' => $reservation->id,
