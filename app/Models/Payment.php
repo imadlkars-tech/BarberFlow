@@ -11,13 +11,17 @@ class Payment extends Model
 
     protected $guarded = [];
 
+    protected $casts = [
+        'amount' => 'decimal:2',
+    ];
+
     public function user()
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
     }
 
     public function reservation()
     {
-        return $this->belongsTo(Reservation::class);
+        return $this->belongsTo(Reservation::class)->withTrashed();
     }
 }

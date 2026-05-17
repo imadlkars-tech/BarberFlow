@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import ClientLayout from '../../Layouts/ClientLayout';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, useForm, router } from '@inertiajs/react';
 
 export default function SelectSlot({ barber, availableDates = [] }) {
     const [selectedDate, setSelectedDate] = useState(availableDates?.[0]?.date || null);
     const [selectedSlot, setSelectedSlot] = useState(null);
+    const [isRevalidating, setIsRevalidating] = useState(false);
 
     const { data, setData, post, processing, errors } = useForm({
         barber_id: barber?.id || null,
@@ -31,8 +32,33 @@ export default function SelectSlot({ barber, availableDates = [] }) {
 
     const submit = (e) => {
         e.preventDefault();
-        post('/book');
+        setIsRevalidating(true);
+
+        // 1. Trigger dynamic real-time slot verification with the server
+        router.reload({
+            only: ['availableDates'],
+            onSuccess: (page) => {
+                const freshDates = page.props.availableDates || [];
+                const dateObj = freshDates.find(d => d.date === selectedDate);
+                const isStillAvailable = dateObj?.slots.includes(selectedSlot);
+
+                if (isStillAvailable) {
+                    // Safe to submit!
+                    post('/book', {
+                        onFinish: () => setIsRevalidating(false)
+                    });
+                } else {
+                    setIsRevalidating(false);
+                    setSelectedSlot(null);
+                    alert("This time slot was just booked by someone else! Please select a different slot.");
+                }
+            },
+            onError: () => {
+                setIsRevalidating(false);
+            }
+        });
     };
+
 
     return (
         <ClientLayout>
@@ -41,15 +67,15 @@ export default function SelectSlot({ barber, availableDates = [] }) {
             <div className="py-12 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
                 {/* Step Indicator */}
                 <div className="flex items-center justify-center mb-12">
-                    <div className="flex items-center space-x-4">
-                        <div className="flex items-center justify-center w-8 h-8 rounded-full bg-green-500 text-white text-xs font-bold">✓</div>
-                        <div className="text-xs font-bold text-gray-400 uppercase tracking-widest">Select Barber</div>
-                        <div className="w-12 h-px bg-gray-200"></div>
-                        <div className="flex items-center justify-center w-8 h-8 rounded-full bg-[var(--color-primary)] text-white text-xs font-bold">2</div>
-                        <div className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-widest">Pick Time</div>
-                        <div className="w-12 h-px bg-gray-200"></div>
-                        <div className="flex items-center justify-center w-8 h-8 rounded-full bg-gray-200 text-gray-500 text-xs font-bold">3</div>
-                        <div className="text-xs font-bold text-gray-400 uppercase tracking-widest">Confirm</div>
+                    <div className="flex items-center space-x-2 sm:space-x-4">
+                        <div className="flex items-center justify-center w-8 h-8 rounded-full bg-green-500 text-white text-xs font-bold shrink-0">✓</div>
+                        <div className="hidden sm:block text-[10px] font-black text-gray-400 uppercase tracking-widest">Barber</div>
+                        <div className="w-8 sm:w-12 h-px bg-gray-200"></div>
+                        <div className="flex items-center justify-center w-8 h-8 rounded-full bg-[var(--color-primary)] text-white text-xs font-bold shrink-0">2</div>
+                        <div className="hidden sm:block text-[10px] font-black text-gray-900 dark:text-white uppercase tracking-widest">Time</div>
+                        <div className="w-8 sm:w-12 h-px bg-gray-200"></div>
+                        <div className="flex items-center justify-center w-8 h-8 rounded-full bg-gray-200 text-gray-500 text-xs font-bold shrink-0">3</div>
+                        <div className="hidden sm:block text-[10px] font-black text-gray-400 uppercase tracking-widest">Confirm</div>
                     </div>
                 </div>
 
@@ -59,7 +85,7 @@ export default function SelectSlot({ barber, availableDates = [] }) {
                         <div className="md:w-1/3 bg-gray-50 dark:bg-gray-900/40 p-10 border-r border-gray-100 dark:border-gray-700">
                             <div className="flex flex-col items-center text-center">
                                 <img 
-                                    src={`https://ui-avatars.com/api/?name=${encodeURIComponent(barber?.user?.name || 'Barber')}&size=200&background=002030&color=fff`} 
+                                    src={barber?.user?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(barber?.user?.name || 'Barber')}&size=200&background=002030&color=fff`} 
                                     className="w-40 h-40 rounded-[2rem] shadow-2xl mb-6 ring-4 ring-white dark:ring-gray-800"
                                     alt={barber?.user?.name || 'Barber'}
                                 />
@@ -113,25 +139,32 @@ export default function SelectSlot({ barber, availableDates = [] }) {
                                     </div>
                                 </div>
 
-                                {/* Time Selection */}
+                                 {/* Time Selection */}
                                 <div>
                                     <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.2em] mb-6">2. Select Time</h3>
-                                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
-                                        {availableDates.find(d => d.date === selectedDate)?.slots.map((slot) => (
-                                            <button
-                                                key={slot}
-                                                type="button"
-                                                onClick={() => handleSlotSelect(slot)}
-                                                className={`py-4 rounded-2xl border-2 transition-all duration-200 transform active:scale-95 text-sm font-black ${
-                                                    selectedSlot === slot 
-                                                    ? 'bg-gray-900 text-white border-gray-900 shadow-xl' 
-                                                    : 'bg-gray-50 dark:bg-gray-900/50 border-transparent text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
-                                                }`}
-                                            >
-                                                {slot}
-                                            </button>
-                                        ))}
-                                    </div>
+                                    {availableDates.find(d => d.date === selectedDate)?.slots?.length > 0 ? (
+                                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
+                                            {availableDates.find(d => d.date === selectedDate)?.slots.map((slot) => (
+                                                <button
+                                                    key={slot}
+                                                    type="button"
+                                                    onClick={() => handleSlotSelect(slot)}
+                                                    className={`py-4 rounded-2xl border-2 transition-all duration-200 transform active:scale-95 text-sm font-black ${
+                                                        selectedSlot === slot 
+                                                        ? 'bg-gray-900 text-white border-gray-900 shadow-xl' 
+                                                        : 'bg-gray-50 dark:bg-gray-900/50 border-transparent text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+                                                    }`}
+                                                >
+                                                    {slot}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <div className="flex flex-col items-center justify-center p-8 bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/30 rounded-2xl">
+                                            <span className="text-sm font-black text-amber-800 dark:text-amber-300">No time slots available for this date.</span>
+                                            <span className="text-xs text-amber-600 dark:text-amber-400 mt-1">Please select another date above.</span>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {(errors.error || errors.barber_id || errors.reservation_date || errors.start_time || errors.end_time) && (
@@ -147,19 +180,28 @@ export default function SelectSlot({ barber, availableDates = [] }) {
                                 <div className="mt-14">
                                     <button
                                         type="submit"
-                                        disabled={!selectedSlot || processing}
+                                        disabled={!selectedSlot || processing || isRevalidating}
                                         className={`w-full py-5 rounded-[1.5rem] text-white font-black text-sm uppercase tracking-[0.2em] shadow-2xl transition-all duration-300 transform ${
-                                            !selectedSlot || processing 
+                                            !selectedSlot || processing || isRevalidating
                                             ? 'bg-gray-200 text-gray-400 cursor-not-allowed' 
                                             : 'bg-[var(--color-primary)] hover:bg-[#002030] hover:scale-[1.02] active:scale-100'
                                         }`}
                                     >
-                                        {processing ? 'Processing...' : 'Complete My Booking'}
+                                        {processing || isRevalidating ? (
+                                            <span className="flex items-center justify-center">
+                                                <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                </svg>
+                                                Verifying & Booking...
+                                            </span>
+                                        ) : 'Complete My Booking'}
                                     </button>
                                     <p className="text-center text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-6">
                                         Confirmation is instant. We look forward to seeing you.
                                     </p>
                                 </div>
+
                             </form>
                         </div>
                     </div>

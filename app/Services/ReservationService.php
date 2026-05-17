@@ -10,10 +10,15 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Exception;
 
+use Illuminate\Support\Facades\Log;
+
 class ReservationService
 {
     public function ensureAvailability($barberId, $date, $startTime, $endTime)
     {
+        $requestedStart = Carbon::parse($startTime)->toTimeString();
+        $requestedEnd = Carbon::parse($endTime)->toTimeString();
+
         // 1. Check for Schedule Exceptions (Holidays, Sick days)
         $exception = ScheduleException::where('barber_id', $barberId)
             ->where('exception_date', $date)
@@ -21,10 +26,15 @@ class ReservationService
 
         if ($exception) {
             if (!$exception->is_available) {
+                Log::warning("Booking failed: Barber #{$barberId} is unavailable due to schedule exception on {$date}");
                 throw new Exception("The barber has an exception and is not available on this day: " . ($exception->reason ?? 'No reason provided'));
             }
             
-            if ($startTime < $exception->start_time || $endTime > $exception->end_time) {
+            $exceptionStart = Carbon::parse($exception->start_time)->toTimeString();
+            $exceptionEnd = Carbon::parse($exception->end_time)->toTimeString();
+
+            if ($requestedStart < $exceptionStart || $requestedEnd > $exceptionEnd) {
+                Log::warning("Booking failed: Out of exception hours for Barber #{$barberId} on {$date} ({$startTime} - {$endTime})");
                 throw new Exception("The requested time is outside the barber's exception working hours.");
             }
         } else {
@@ -36,10 +46,15 @@ class ReservationService
                 ->first();
 
             if (!$schedule) {
+                Log::warning("Booking failed: Barber #{$barberId} is not scheduled on dayOfWeek {$dayOfWeek}");
                 throw new Exception("The barber is not available on this day.");
             }
 
-            if ($startTime < $schedule->start_time || $endTime > $schedule->end_time) {
+            $scheduleStart = Carbon::parse($schedule->start_time)->toTimeString();
+            $scheduleEnd = Carbon::parse($schedule->end_time)->toTimeString();
+
+            if ($requestedStart < $scheduleStart || $requestedEnd > $scheduleEnd) {
+                Log::warning("Booking failed: Time {$startTime}-{$endTime} outside working hours for Barber #{$barberId}");
                 throw new Exception("The requested time is outside the barber's working hours.");
             }
         }
@@ -50,6 +65,7 @@ class ReservationService
      */
     public function createReservation(array $data)
     {
+        Log::info("Attempting to create reservation for User #{$data['user_id']} with Barber #{$data['barber_id']} on {$data['reservation_date']}");
         return DB::transaction(function () use ($data) {
             $this->validateAvailability(
                 $data['barber_id'],
@@ -63,7 +79,14 @@ class ReservationService
                 $data['total_price'] = 25.00; // Standard haircut price fallback
             }
 
-            return Reservation::create($data);
+            $reservation = Reservation::create($data);
+
+            Log::info("Successfully created Reservation #{$reservation->id} for User #{$reservation->user_id}");
+
+            // Invalidate analytics cache
+            app(\App\Services\AnalyticsService::class)->clearAllCacheForReservation($data['barber_id']);
+
+            return $reservation;
         });
     }
 
@@ -72,7 +95,12 @@ class ReservationService
      */
     public function validateAvailability($barberId, $date, $startTime, $endTime, $excludeId = null)
     {
-        // 1. Check Working Hours
+        // 1. Acquire an exclusive lock on the Barber record for the duration of the transaction.
+        // This serializes concurrent booking requests for the same barber, 
+        // completely preventing Phantom Read double-booking race conditions.
+        Barber::where('id', $barberId)->lockForUpdate()->first();
+
+        // 2. Check Working Hours
         $this->ensureAvailability($barberId, $date, $startTime, $endTime);
 
         $barber = Barber::findOrFail($barberId);
@@ -108,6 +136,7 @@ class ReservationService
             ->exists();
 
         if ($conflict) {
+            Log::warning("Booking conflict detected: Barber #{$barberId} on {$date} between {$startTime} and {$endTime}");
             throw new Exception("This time slot is already reserved or conflicts with another booking.");
         }
     }

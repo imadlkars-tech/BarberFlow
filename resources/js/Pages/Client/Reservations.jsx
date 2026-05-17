@@ -123,11 +123,96 @@ function RescheduleModal({ reservation, onClose }) {
     );
 }
 
+function ReviewModal({ reservation, onClose }) {
+    const { data, setData, post, processing, errors, reset } = useForm({
+        reservation_id: reservation.id,
+        rating: 5,
+        comment: '',
+    });
+
+    const submit = (e) => {
+        e.preventDefault();
+        post('/reviews', {
+            onSuccess: () => {
+                reset();
+                onClose();
+            },
+        });
+    };
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={onClose}>
+            <div className="bg-white dark:bg-gray-800 rounded-[2rem] shadow-2xl w-full max-w-lg border border-gray-100 dark:border-gray-700 overflow-hidden" onClick={e => e.stopPropagation()}>
+                <div className="p-8 border-b border-gray-100 dark:border-gray-700">
+                    <div className="flex justify-between items-center">
+                        <h3 className="text-xl font-black text-gray-900 dark:text-white tracking-tight">Review Your <span className="text-[var(--color-primary)]">Experience</span></h3>
+                        <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition text-xl font-bold">✕</button>
+                    </div>
+                    <p className="text-sm text-gray-500 mt-2">How was your session with {reservation?.barber?.user?.name}?</p>
+                </div>
+
+                <form onSubmit={submit} className="p-8 space-y-6">
+                    <div>
+                        <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-3 text-center">Your Rating</label>
+                        <div className="flex justify-center space-x-3">
+                            {[1, 2, 3, 4, 5].map((star) => (
+                                <button
+                                    key={star}
+                                    type="button"
+                                    onClick={() => setData('rating', star)}
+                                    className={`text-3xl transition-all transform hover:scale-125 ${
+                                        star <= data.rating ? 'text-yellow-400' : 'text-gray-200 dark:text-gray-700'
+                                    }`}
+                                >
+                                    ★
+                                </button>
+                            ))}
+                        </div>
+                        {errors.rating && <p className="mt-2 text-xs text-red-600 font-bold text-center">{errors.rating}</p>}
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-3">Comments (Optional)</label>
+                        <textarea
+                            value={data.comment}
+                            onChange={e => setData('comment', e.target.value)}
+                            placeholder="Share your thoughts about the service..."
+                            className="w-full px-5 py-4 rounded-2xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 focus:ring-2 focus:ring-[var(--color-primary)] focus:border-transparent transition text-sm font-bold dark:text-white min-h-[120px]"
+                        ></textarea>
+                        {errors.comment && <p className="mt-2 text-xs text-red-600 font-bold">{errors.comment}</p>}
+                    </div>
+
+                    <div className="flex space-x-4 pt-4">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="flex-1 py-4 rounded-2xl border-2 border-gray-200 dark:border-gray-700 text-sm font-black text-gray-500 uppercase tracking-widest hover:bg-gray-50 dark:hover:bg-gray-700 transition"
+                        >
+                            Later
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={processing}
+                            className={`flex-1 py-4 rounded-2xl text-sm font-black uppercase tracking-widest shadow-xl transition-all transform hover:scale-[1.02] active:scale-100 ${
+                                processing ? 'bg-gray-300 text-gray-500' : 'bg-[var(--color-primary)] text-white hover:bg-[#002030]'
+                            }`}
+                        >
+                            {processing ? 'Saving...' : 'Submit Review'}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}
+
 export default function Reservations({ reservations = [], counts = {} }) {
     const { flash } = usePage().props;
     const [activeTab, setActiveTab] = useState('upcoming');
     const [cancellingId, setCancellingId] = useState(null);
+    const [payingId, setPayingId] = useState(null);
     const [rescheduleRes, setRescheduleRes] = useState(null);
+    const [reviewRes, setReviewRes] = useState(null);
 
     const today = new Date().toISOString().split('T')[0];
 
@@ -154,6 +239,13 @@ export default function Reservations({ reservations = [], counts = {} }) {
         setCancellingId(reservationId);
         router.put(`/reservations/${reservationId}/cancel`, {}, {
             onFinish: () => setCancellingId(null),
+        });
+    };
+
+    const handlePayment = (reservationId) => {
+        setPayingId(reservationId);
+        router.post(`/checkout/${reservationId}`, {}, {
+            onFinish: () => setPayingId(null),
         });
     };
 
@@ -253,6 +345,19 @@ export default function Reservations({ reservations = [], counts = {} }) {
 
                                         {activeTab === 'upcoming' && (
                                             <div className="flex space-x-2 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity">
+                                                {res?.status === 'pending' && (
+                                                    <button
+                                                        onClick={() => handlePayment(res.id)}
+                                                        disabled={payingId === res.id}
+                                                        className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                                                            payingId === res.id
+                                                            ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                                                            : 'bg-[var(--color-primary)] text-white hover:bg-[#002030] shadow-lg'
+                                                        }`}
+                                                    >
+                                                        {payingId === res.id ? 'Loading...' : 'Pay Now'}
+                                                    </button>
+                                                )}
                                                 <button
                                                     onClick={() => setRescheduleRes(res)}
                                                     className="px-4 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-[10px] font-black uppercase tracking-widest text-gray-600 dark:text-gray-300 hover:bg-[var(--color-primary)] hover:text-white hover:border-transparent transition-all"
@@ -264,12 +369,29 @@ export default function Reservations({ reservations = [], counts = {} }) {
                                                     disabled={cancellingId === res.id}
                                                     className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
                                                         cancellingId === res.id
-                                                        ? 'bg-gray-100 text-gray-400'
+                                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                                                         : 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-500 hover:text-white hover:border-transparent'
                                                     }`}
                                                 >
                                                     {cancellingId === res.id ? '...' : 'Cancel'}
                                                 </button>
+                                            </div>
+                                        )}
+
+                                        {activeTab === 'past' && res?.status === 'confirmed' && (
+                                            <div className="flex space-x-2 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity">
+                                                {res?.reviews?.length > 0 ? (
+                                                    <span className="px-4 py-2.5 rounded-xl bg-green-50 dark:bg-green-900/20 text-[10px] font-black uppercase tracking-widest text-green-600 dark:text-green-400 border border-green-200 dark:border-green-800">
+                                                        Reviewed ★{res.reviews[0].rating}
+                                                    </span>
+                                                ) : (
+                                                    <button
+                                                        onClick={() => setReviewRes(res)}
+                                                        className="px-4 py-2.5 rounded-xl bg-[var(--color-primary)] text-white text-[10px] font-black uppercase tracking-widest shadow-lg hover:bg-[#002030] transition-all transform hover:scale-105 active:scale-95"
+                                                    >
+                                                        Rate & Review
+                                                    </button>
+                                                )}
                                             </div>
                                         )}
                                     </div>
@@ -301,6 +423,13 @@ export default function Reservations({ reservations = [], counts = {} }) {
                 <RescheduleModal
                     reservation={rescheduleRes}
                     onClose={() => setRescheduleRes(null)}
+                />
+            )}
+            {/* Review Modal */}
+            {reviewRes && (
+                <ReviewModal
+                    reservation={reviewRes}
+                    onClose={() => setReviewRes(null)}
                 />
             )}
         </ClientLayout>

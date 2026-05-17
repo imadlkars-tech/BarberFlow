@@ -1,11 +1,14 @@
+import React, { useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
+import NotificationBell from '../Components/NotificationBell';
 
 export default function ClientLayout({ children }) {
     const { auth } = usePage().props || {};
     const user = auth?.user;
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
     const navLinks = [
-        { name: 'Dashboard', href: '/' },
+        { name: 'Dashboard', href: '/dashboard' },
         { name: 'Find a Barber', href: '/barbers' },
         { name: 'My Appointments', href: '/reservations' },
         { name: 'Favorites', href: '/favorites' },
@@ -16,9 +19,15 @@ export default function ClientLayout({ children }) {
             <nav className="bg-[var(--color-surface)] dark:bg-[var(--color-surface-dark)] border-b border-gray-100 dark:border-gray-800 sticky top-0 z-50 shadow-sm">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="flex justify-between h-20">
-                        <div className="flex">
+                        <div className="flex items-center">
+                            <button 
+                                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                                className="lg:hidden mr-4 p-2 rounded-xl bg-gray-50 dark:bg-gray-900 text-gray-600 dark:text-gray-400"
+                            >
+                                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16m-7 6h7"></path></svg>
+                            </button>
                             <div className="shrink-0 flex items-center">
-                                <Link href="/" className="text-2xl font-black text-[var(--color-primary)] dark:text-white tracking-tighter">
+                                <Link href="/dashboard" className="text-2xl font-black text-[var(--color-primary)] dark:text-white tracking-tighter">
                                     BARBER<span className="text-[var(--color-accent)]">FLOW</span>
                                 </Link>
                             </div>
@@ -38,6 +47,7 @@ export default function ClientLayout({ children }) {
                             <div className="ml-3 relative">
                                 {user ? (
                                     <div className="flex items-center space-x-6">
+                                        <NotificationBell />
                                         <div className="flex flex-col items-end">
                                             <span className="text-xs font-bold text-gray-400 uppercase tracking-tighter">Welcome</span>
                                             <span className="text-sm font-bold text-gray-900 dark:text-gray-100">{user.name}</span>
@@ -62,6 +72,22 @@ export default function ClientLayout({ children }) {
                     </div>
                 </div>
             </nav>
+            
+            {/* Mobile Menu Dropdown */}
+            {isMobileMenuOpen && (
+                <div className="lg:hidden bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-800 p-4 space-y-2 shadow-xl animate-in slide-in-from-top duration-300">
+                    {navLinks.map((link) => (
+                        <Link 
+                            key={link.name}
+                            href={link.href} 
+                            onClick={() => setIsMobileMenuOpen(false)}
+                            className="block px-6 py-4 rounded-2xl text-sm font-black uppercase tracking-widest text-gray-500 hover:text-[var(--color-primary)] hover:bg-gray-50 dark:hover:bg-gray-700 transition"
+                        >
+                            {link.name}
+                        </Link>
+                    ))}
+                </div>
+            )}
 
             <main className="flex-grow">{children}</main>
 
@@ -75,8 +101,8 @@ export default function ClientLayout({ children }) {
                             © 2026 BarberFlow SaaS. All rights reserved. Built for professional barbers.
                         </div>
                         <div className="flex space-x-6">
-                            <Link href="/terms" className="text-sm text-gray-400 hover:text-gray-600">Terms</Link>
-                            <Link href="/privacy" className="text-sm text-gray-400 hover:text-gray-600">Privacy</Link>
+                            <Link href="/services" className="text-sm text-gray-400 hover:text-gray-600">Services</Link>
+                            <Link href="/favorites" className="text-sm text-gray-400 hover:text-gray-600">Favorites</Link>
                         </div>
                     </div>
                 </div>

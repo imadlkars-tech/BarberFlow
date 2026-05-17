@@ -23,18 +23,54 @@ export default function BarberDashboard({ barber, stats }) {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
                 <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-6 border border-gray-100 dark:border-gray-700">
-                    <h3 className="text-gray-500 text-sm font-medium">Today's Appointments</h3>
-                    <p className="text-3xl font-bold text-[var(--color-primary)] mt-2">{scheduleToday?.length || 0}</p>
+                    <h3 className="text-gray-500 text-xs font-black uppercase tracking-widest">Today</h3>
+                    <p className="text-3xl font-black text-[var(--color-primary)] mt-2">{scheduleToday?.length || 0}</p>
                 </div>
                 <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-6 border border-gray-100 dark:border-gray-700">
-                    <h3 className="text-gray-500 text-sm font-medium">Pending Requests</h3>
-                    <p className="text-3xl font-bold text-yellow-600 mt-2">{newReservations?.length || 0}</p>
+                    <h3 className="text-gray-500 text-xs font-black uppercase tracking-widest">Completed</h3>
+                    <p className="text-3xl font-black text-blue-600 mt-2">{stats?.completedReservations || 0}</p>
                 </div>
                 <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-6 border border-gray-100 dark:border-gray-700">
-                    <h3 className="text-gray-500 text-sm font-medium">Monthly Earnings</h3>
-                    <p className="text-3xl font-bold text-green-600 mt-2">${monthlyEarnings}</p>
+                    <h3 className="text-gray-500 text-xs font-black uppercase tracking-widest">Total Bookings</h3>
+                    <p className="text-3xl font-black text-purple-600 mt-2">{stats?.totalBookings || 0}</p>
+                </div>
+                <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-6 border border-gray-100 dark:border-gray-700">
+                    <h3 className="text-gray-500 text-xs font-black uppercase tracking-widest">Monthly Earnings</h3>
+                    <p className="text-3xl font-black text-green-600 mt-2">${monthlyEarnings}</p>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-6 border border-gray-100 dark:border-gray-700">
+                    <h3 className="text-lg font-black text-gray-900 dark:text-white mb-6 flex items-center">
+                        <span className="mr-2">🔥</span> Top Services
+                    </h3>
+                    <div className="space-y-4">
+                        {stats?.topServices?.length > 0 ? stats.topServices.map((service, index) => (
+                            <div key={index} className="flex justify-between items-center p-3 bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800">
+                                <span className="text-sm font-bold text-gray-700 dark:text-gray-300">{service.name}</span>
+                                <span className="px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-400 rounded-full text-[10px] font-black uppercase tracking-widest">{service.count} bookings</span>
+                            </div>
+                        )) : <p className="text-sm text-gray-500 italic">No service data available yet.</p>}
+                    </div>
+                </div>
+
+                <div className="bg-white dark:bg-gray-800 rounded-xl shadow p-6 border border-gray-100 dark:border-gray-700">
+                    <h3 className="text-lg font-black text-gray-900 dark:text-white mb-6 flex items-center">
+                        <span className="mr-2">📈</span> Busiest Days
+                    </h3>
+                    <div className="space-y-4">
+                        {stats?.busiestDays?.length > 0 ? stats.busiestDays.map((day, index) => (
+                            <div key={index} className="flex justify-between items-center p-3 bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-gray-100 dark:border-gray-800">
+                                <span className="text-sm font-bold text-gray-700 dark:text-gray-300">
+                                    {new Date(day.reservation_date).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}
+                                </span>
+                                <span className="px-3 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400 rounded-full text-[10px] font-black uppercase tracking-widest">{day.count} sessions</span>
+                            </div>
+                        )) : <p className="text-sm text-gray-500 italic">No schedule data available yet.</p>}
+                    </div>
                 </div>
             </div>
 
@@ -43,9 +79,9 @@ export default function BarberDashboard({ barber, stats }) {
                     <h3 className="text-lg font-semibold text-gray-800 dark:text-white">Today's Schedule</h3>
                     <Link href="/barber/schedule" className="text-sm text-[var(--color-accent)] hover:underline">Manage Schedule</Link>
                 </div>
-                <div className="p-0">
+                <div className="p-0 overflow-x-auto">
                     {scheduleToday?.length > 0 ? (
-                        <table className="w-full text-left border-collapse">
+                        <table className="w-full text-left border-collapse min-w-[600px]">
                             <thead>
                                 <tr className="bg-gray-50 dark:bg-gray-900/50 text-gray-500 text-xs uppercase">
                                     <th className="px-6 py-3 font-medium">Time</th>
@@ -69,7 +105,7 @@ export default function BarberDashboard({ barber, stats }) {
                                             <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-xs font-semibold">Confirmed</span>
                                         </td>
                                         <td className="px-6 py-4 text-sm">
-                                            <button className="text-[var(--color-primary)] hover:underline">View</button>
+                                            <Link href="/barber/reservations" className="text-[var(--color-primary)] hover:underline">View</Link>
                                         </td>
                                     </tr>
                                 ))}

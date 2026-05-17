@@ -38,6 +38,9 @@ class HandleInertiaRequests extends Middleware
         return array_merge(parent::share($request), [
             'auth' => [
                 'user' => $request->user(),
+                'unreadNotificationsCount' => $request->user() 
+                    ? \App\Models\Notification::where('user_id', $request->user()->id)->where('is_read', false)->count() 
+                    : 0,
             ],
             'flash' => [
                 'success' => $request->session()->get('success'),

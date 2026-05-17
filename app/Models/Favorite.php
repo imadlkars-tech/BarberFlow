@@ -10,4 +10,14 @@ class Favorite extends Model
     use HasFactory;
 
     protected $guarded = [];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class)->withTrashed();
+    }
+
+    public function hairstyle()
+    {
+        return $this->belongsTo(Hairstyle::class);
+    }
 }

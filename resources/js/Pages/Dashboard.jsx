@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import ClientLayout from '../Layouts/ClientLayout';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 
 export default function Dashboard({ upcomingReservations = [] }) {
     const { auth } = usePage().props || {};
@@ -8,6 +8,15 @@ export default function Dashboard({ upcomingReservations = [] }) {
     const [aiPreference, setAiPreference] = useState('');
     const [aiSuggestion, setAiSuggestion] = useState(null);
     const [isAiLoading, setIsAiLoading] = useState(false);
+    const [cancellingId, setCancellingId] = useState(null);
+
+    const handleCancelReservation = (reservationId) => {
+        setCancellingId(reservationId);
+        router.put(`/reservations/${reservationId}/cancel`, {}, {
+            preserveScroll: true,
+            onFinish: () => setCancellingId(null),
+        });
+    };
 
     const handleAiSuggest = async (e) => {
         e.preventDefault();
@@ -84,7 +93,18 @@ export default function Dashboard({ upcomingReservations = [] }) {
                                                 <span className="px-4 py-1.5 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-[10px] font-black uppercase tracking-widest rounded-full">
                                                     {res.status}
                                                 </span>
-                                                <button className="opacity-0 group-hover:opacity-100 text-xs font-black text-gray-400 hover:text-red-500 transition uppercase tracking-widest">Cancel</button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleCancelReservation(res.id)}
+                                                    disabled={cancellingId === res.id}
+                                                    className={`opacity-100 md:opacity-0 group-hover:opacity-100 text-xs font-black transition uppercase tracking-widest ${
+                                                        cancellingId === res.id
+                                                            ? 'text-gray-300 cursor-not-allowed'
+                                                            : 'text-gray-400 hover:text-red-500'
+                                                    }`}
+                                                >
+                                                    {cancellingId === res.id ? 'Cancelling...' : 'Cancel'}
+                                                </button>
                                             </div>
                                         </div>
                                     ))}

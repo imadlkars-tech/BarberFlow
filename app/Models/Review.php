@@ -10,4 +10,19 @@ class Review extends Model
     use HasFactory;
 
     protected $guarded = [];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class)->withTrashed();
+    }
+
+    public function barber()
+    {
+        return $this->belongsTo(Barber::class)->withTrashed();
+    }
+
+    public function reservation()
+    {
+        return $this->belongsTo(Reservation::class)->withTrashed();
+    }
 }

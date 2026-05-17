@@ -1,8 +1,11 @@
+import React, { useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
+import NotificationBell from '../Components/NotificationBell';
 
 export default function BarberLayout({ children }) {
     const { auth } = usePage().props || {};
     const barber = auth?.user;
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
     const navLinks = [
         { name: 'Dashboard', href: '/barber/dashboard' },
@@ -17,6 +20,12 @@ export default function BarberLayout({ children }) {
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="flex justify-between h-20">
                         <div className="flex items-center">
+                            <button 
+                                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                                className="sm:hidden mr-4 p-2 rounded-xl bg-gray-50 dark:bg-gray-900 text-gray-600 dark:text-gray-400"
+                            >
+                                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16m-7 6h7"></path></svg>
+                            </button>
                             <Link href="/barber/dashboard" className="text-2xl font-black text-[var(--color-primary)] dark:text-white tracking-tighter">
                                 BARBER<span className="text-[var(--color-accent)]">FLOW</span>
                                 <span className="ml-2 px-2 py-0.5 bg-gray-100 dark:bg-gray-800 text-[10px] font-bold text-gray-500 rounded uppercase tracking-widest">Pro</span>
@@ -34,6 +43,7 @@ export default function BarberLayout({ children }) {
                             </div>
                         </div>
                         <div className="flex items-center space-x-6">
+                            <NotificationBell />
                             <div className="hidden md:flex flex-col items-end">
                                 <span className="text-xs font-bold text-gray-400 uppercase tracking-tighter">Barber Profile</span>
                                 <span className="text-sm font-bold text-gray-900 dark:text-gray-100">{barber?.name || 'Barber'}</span>
@@ -50,6 +60,22 @@ export default function BarberLayout({ children }) {
                     </div>
                 </div>
             </nav>
+            
+            {/* Mobile Menu Dropdown */}
+            {isMobileMenuOpen && (
+                <div className="sm:hidden bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-800 p-4 space-y-2 shadow-xl">
+                    {navLinks.map((link) => (
+                        <Link 
+                            key={link.name}
+                            href={link.href} 
+                            onClick={() => setIsMobileMenuOpen(false)}
+                            className="block px-6 py-4 rounded-xl text-xs font-black uppercase tracking-widest text-gray-500 hover:text-[var(--color-primary)] hover:bg-gray-50 dark:hover:bg-gray-700 transition"
+                        >
+                            {link.name}
+                        </Link>
+                    ))}
+                </div>
+            )}
 
             <main className="flex-grow max-w-7xl mx-auto w-full py-8 px-4 sm:px-6 lg:px-8">
                 {children}

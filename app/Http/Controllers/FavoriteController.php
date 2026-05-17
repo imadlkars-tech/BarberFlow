@@ -21,7 +21,11 @@ class FavoriteController extends Controller
     {
         $user = Auth::user();
         
-        $favorites = $user->favoriteBarbers()->with('user')->get();
+        $favorites = $user->favoriteBarbers()
+            ->with('user', 'barberShop.location', 'reviews:id,barber_id,rating')
+            ->withAvg('reviews', 'rating')
+            ->withCount('reviews')
+            ->get();
 
         return inertia('Client/Favorites', [
             'favorites' => $favorites

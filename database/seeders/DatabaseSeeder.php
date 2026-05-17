@@ -48,7 +48,6 @@ class DatabaseSeeder extends Seeder
             'user_id' => $barberUser->id,
             'bio' => '10 years of professional grooming experience.',
             'experience_years' => 10,
-            'rating' => 4.9,
         ]);
 
         // 4. Create Location and Shop

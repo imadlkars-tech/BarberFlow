@@ -7,13 +7,22 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
+use Illuminate\Database\Eloquent\SoftDeletes;
+
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, SoftDeletes;
+
+    private const ROLE_REDIRECT_ROUTES = [
+        'admin' => 'admin.dashboard',
+        'barber' => 'barber.dashboard',
+        'client' => 'dashboard',
+    ];
 
     protected $fillable = [
         'name',
         'email',
+        'avatar_url',
         'password',
         'role',
     ];
@@ -33,15 +42,19 @@ class User extends Authenticatable
         return $this->role === 'client';
     }
 
-    public function getRedirectRoute()
+    public function redirectRouteName(): string
     {
-        if ($this->isAdmin()) {
-            return route('admin.dashboard');
-        } elseif ($this->isBarber()) {
-            return route('barber.dashboard');
-        }
-        
-        return route('dashboard');
+        return self::ROLE_REDIRECT_ROUTES[$this->role] ?? self::ROLE_REDIRECT_ROUTES['client'];
+    }
+
+    public function hasValidRole(): bool
+    {
+        return array_key_exists($this->role, self::ROLE_REDIRECT_ROUTES);
+    }
+
+    public function redirectPath(): string
+    {
+        return route($this->redirectRouteName(), absolute: false);
     }
 
     protected $hidden = [
@@ -62,6 +75,11 @@ class User extends Authenticatable
         return $this->hasMany(Reservation::class);
     }
 
+    public function barberReservations()
+    {
+        return $this->hasManyThrough(Reservation::class, Barber::class);
+    }
+
     public function barber()
     {
         return $this->hasOne(Barber::class);
@@ -70,5 +88,39 @@ class User extends Authenticatable
     public function favoriteBarbers()
     {
         return $this->belongsToMany(Barber::class, 'barber_favorites');
+    }
+
+    public function reviews()
+    {
+        return $this->hasMany(Review::class);
+    }
+
+    public function favoriteHairstyles()
+    {
+        return $this->belongsToMany(Hairstyle::class, 'favorites')
+            ->withTimestamps();
+    }
+
+    public function notifications()
+    {
+        return $this->hasMany(Notification::class);
+    }
+
+    public function payments()
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    protected static function booted()
+    {
+        static::deleting(function ($user) {
+            $user->reservations()->delete();
+            $user->reviews()->delete();
+            $user->payments()->delete();
+            $user->favoriteBarbers()->detach();
+            if ($user->barber) {
+                $user->barber->delete();
+            }
+        });
     }
 }

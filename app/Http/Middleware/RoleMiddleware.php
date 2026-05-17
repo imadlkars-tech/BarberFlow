@@ -4,7 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 
 class RoleMiddleware
 {
@@ -18,13 +18,71 @@ class RoleMiddleware
      */
     public function handle(Request $request, Closure $next, string $role)
     {
-        if (!Auth::check()) {
+        $user = $request->user();
+
+        if (! $user) {
+            Log::debug('auth.role.guest', [
+                'required_role' => $role,
+                'current_route' => $request->route()?->getName(),
+                'path' => $request->path(),
+                'decision' => 'redirect_login',
+                'redirect_target' => route('login', absolute: false),
+            ]);
+
             return redirect()->route('login');
         }
 
-        if (Auth::user()->role !== $role) {
-            return redirect(Auth::user()->getRedirectRoute());
+        if (! $user->hasValidRole()) {
+            Log::warning('auth.role.invalid_role', [
+                'user_id' => $user->id,
+                'role' => $user->role,
+                'required_role' => $role,
+                'current_route' => $request->route()?->getName(),
+                'path' => $request->path(),
+                'decision' => 'abort_403',
+            ]);
+
+            abort(403, 'Invalid account role.');
         }
+
+        if ($user->role !== $role) {
+            $destination = $user->redirectPath();
+
+            if ($request->getPathInfo() === $destination) {
+                Log::warning('auth.role.self_redirect_blocked', [
+                    'user_id' => $user->id,
+                    'role' => $user->role,
+                    'required_role' => $role,
+                    'current_route' => $request->route()?->getName(),
+                    'path' => $request->path(),
+                    'redirect_target' => $destination,
+                    'decision' => 'abort_403',
+                ]);
+
+                abort(403, 'Invalid role redirect target.');
+            }
+
+            Log::info('auth.role.redirect', [
+                'user_id' => $user->id,
+                'role' => $user->role,
+                'required_role' => $role,
+                'current_route' => $request->route()?->getName(),
+                'path' => $request->path(),
+                'redirect_target' => $destination,
+                'decision' => 'redirect_role_home',
+            ]);
+
+            return redirect()->to($destination);
+        }
+
+        Log::debug('auth.role.allow', [
+            'user_id' => $user->id,
+            'role' => $user->role,
+            'required_role' => $role,
+            'current_route' => $request->route()?->getName(),
+            'path' => $request->path(),
+            'decision' => 'allow',
+        ]);
 
         return $next($request);
     }

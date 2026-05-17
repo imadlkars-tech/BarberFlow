@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use App\Models\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -26,7 +27,7 @@ class BarberDashboardController extends Controller
         $barber = $user->barber;
 
         if (!$barber) {
-            return redirect()->route('dashboard')->with('error', 'You do not have a barber profile.');
+            $this->abortMissingBarberProfile();
         }
         
         return Inertia::render('Barber/Dashboard', [
@@ -40,7 +41,7 @@ class BarberDashboardController extends Controller
         $barber = Auth::user()->barber;
 
         if (!$barber) {
-            return redirect()->route('dashboard')->with('error', 'You do not have a barber profile.');
+            $this->abortMissingBarberProfile();
         }
 
         return Inertia::render('Barber/Schedule', [
@@ -53,7 +54,7 @@ class BarberDashboardController extends Controller
         $barber = Auth::user()->barber;
 
         if (!$barber) {
-            return redirect()->route('dashboard')->with('error', 'You do not have a barber profile.');
+            $this->abortMissingBarberProfile();
         }
 
         $validated = $request->validate([
@@ -116,7 +117,7 @@ class BarberDashboardController extends Controller
         $barber = Auth::user()->barber;
 
         if (!$barber) {
-            return redirect()->route('dashboard')->with('error', 'You do not have a barber profile.');
+            $this->abortMissingBarberProfile();
         }
 
         return Inertia::render('Barber/Reservations', [
@@ -129,12 +130,27 @@ class BarberDashboardController extends Controller
         $barber = Auth::user()->barber;
 
         if (!$barber) {
-            return redirect()->route('dashboard')->with('error', 'You do not have a barber profile.');
+            $this->abortMissingBarberProfile();
         }
 
         return Inertia::render('Barber/Calendar', [
             'reservations' => $barber->reservations()->with('user')->get(),
             'schedules' => $barber->schedules,
         ]);
+    }
+
+    private function abortMissingBarberProfile(): never
+    {
+        $user = Auth::user();
+
+        Log::warning('barber.profile.missing', [
+            'user_id' => $user?->id,
+            'role' => $user?->role,
+            'current_route' => request()->route()?->getName(),
+            'path' => request()->path(),
+            'decision' => 'abort_403',
+        ]);
+
+        abort(403, 'Your barber profile is not configured.');
     }
 }

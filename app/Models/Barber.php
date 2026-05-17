@@ -4,16 +4,17 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Barber extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $guarded = [];
 
     public function user()
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
     }
 
     public function schedules()
@@ -30,4 +31,33 @@ class Barber extends Model
     {
         return $this->belongsToMany(User::class, 'barber_favorites');
     }
+
+    public function reviews()
+    {
+        return $this->hasMany(Review::class);
+    }
+
+    public function getAverageRatingAttribute()
+    {
+        return round((float) ($this->reviews_avg_rating ?? $this->reviews()->avg('rating') ?? 0), 1);
+    }
+
+    public function barberShop()
+    {
+        return $this->hasOne(BarberShop::class);
+    }
+
+    protected static function booted()
+    {
+        static::deleting(function ($barber) {
+            $barber->reservations()->delete();
+            $barber->reviews()->delete();
+            $barber->schedules()->delete();
+            if ($barber->barberShop) {
+                $barber->barberShop->delete();
+            }
+        });
+    }
+
+    protected $appends = ['average_rating'];
 }

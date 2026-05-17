@@ -2,126 +2,147 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreReservationRequest;
 use App\Models\Reservation;
-use App\Services\ReservationService;
+use App\Services\BookingService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
-use Carbon\Carbon;
+use Inertia\Response;
 
 class ReservationController extends Controller
 {
-    protected $reservationService;
-
-    public function __construct(ReservationService $reservationService)
+    public function __construct(private readonly BookingService $bookingService)
     {
-        $this->reservationService = $reservationService;
     }
 
-    public function index()
+    public function store(StoreReservationRequest $request): RedirectResponse
     {
-        $user = Auth::user();
-        $today = Carbon::today()->toDateString();
+        try {
+            $reservation = $this->bookingService->book([
+                'user_id' => Auth::id(),
+                'barber_id' => $request->validated('barber_id'),
+                'hairstyle_id' => $request->validated('hairstyle_id'),
+                'reservation_date' => $request->validated('reservation_date'),
+                'start_time' => $request->validated('start_time'),
+                'end_time' => $request->validated('end_time'),
+                'total_price' => $request->validated('total_price'),
+                'status' => 'pending',
+            ]);
 
-        $reservations = $user->reservations()
-            ->with('barber.user')
-            ->orderBy('reservation_date', 'desc')
+            return redirect()
+                ->route('payment.checkout', $reservation)
+                ->with('success', 'Reservation created! Please complete payment.');
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['booking' => $e->getMessage()]);
+        } catch (\Illuminate\Database\QueryException $e) {
+            return back()->withErrors([
+                'booking' => 'This time slot was just booked. Please select a different time.',
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return back()->withErrors([
+                'booking' => 'An unexpected error occurred. Please try again.',
+            ]);
+        }
+    }
+
+    public function index(): Response
+    {
+        $reservations = Reservation::where('user_id', Auth::id())
+            ->with(['barber.user', 'hairstyle', 'payment', 'review', 'reviews'])
+            ->orderByDesc('reservation_date')
+            ->orderByDesc('start_time')
             ->get();
+
+        $today = now()->toDateString();
+        $upcoming = $reservations->filter(fn (Reservation $reservation) => (
+            $reservation->reservation_date->toDateString() >= $today
+            && $reservation->status !== 'cancelled'
+        ));
+        $past = $reservations->filter(fn (Reservation $reservation) => (
+            $reservation->reservation_date->toDateString() < $today
+            && $reservation->status !== 'cancelled'
+        ));
 
         return Inertia::render('Client/Reservations', [
             'reservations' => $reservations,
             'counts' => [
-                'upcoming' => $reservations->where('reservation_date', '>=', $today)
-                    ->whereIn('status', ['pending', 'confirmed'])->count(),
-                'past' => $reservations->where('reservation_date', '<', $today)->count(),
+                'upcoming' => $upcoming->count(),
+                'past' => $past->count(),
                 'cancelled' => $reservations->where('status', 'cancelled')->count(),
             ],
         ]);
     }
 
-    public function cancel(Request $request, Reservation $reservation)
+    public function show(Reservation $reservation): Response
     {
-        // Ownership check
-        if ($reservation->user_id !== Auth::id()) {
-            abort(403);
-        }
+        $this->authorize('view', $reservation);
 
-        // Logic-only cancellation reason (not stored in DB schema)
-        $validated = $request->validate([
-            'reason' => 'nullable|string|max:500',
+        return Inertia::render('Client/Reservations', [
+            'reservations' => [
+                $reservation->load(['barber.user', 'hairstyle', 'payment', 'review', 'reviews']),
+            ],
+            'counts' => [
+                'upcoming' => 1,
+                'past' => 0,
+                'cancelled' => $reservation->status === 'cancelled' ? 1 : 0,
+            ],
         ]);
-
-        // Can only cancel pending or confirmed reservations
-        if (!in_array($reservation->status, ['pending', 'confirmed'])) {
-            return back()->withErrors(['error' => 'This reservation cannot be cancelled.']);
-        }
-
-        $reservation->update(['status' => 'cancelled']);
-
-        return redirect()->route('reservations.index')
-            ->with('success', 'Reservation cancelled successfully.');
     }
 
-    public function reschedule(Request $request, Reservation $reservation)
+    public function cancel(Reservation $reservation): RedirectResponse
     {
-        // Ownership check
-        if ($reservation->user_id !== Auth::id()) {
-            abort(403);
-        }
+        $this->authorize('cancel', $reservation);
 
-        if (!in_array($reservation->status, ['pending', 'confirmed'])) {
-            return back()->withErrors(['error' => 'This reservation cannot be rescheduled.']);
-        }
+        try {
+            $this->bookingService->cancel($reservation);
 
-        $data = $request->validate([
-            'reservation_date' => 'required|date|after_or_equal:today',
-            'start_time' => 'required',
-            'end_time' => 'required',
+            return back()->with('success', 'Reservation cancelled successfully.');
+        } catch (\RuntimeException|\DomainException $e) {
+            return back()->withErrors(['cancel' => $e->getMessage()]);
+        }
+    }
+
+    public function reschedule(Request $request, Reservation $reservation): RedirectResponse
+    {
+        $this->authorize('cancel', $reservation);
+
+        $validated = $request->validate([
+            'reservation_date' => ['required', 'date', 'after_or_equal:today'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
         ]);
 
         try {
-            DB::transaction(function () use ($reservation, $data) {
-                // Strictly enforce barber's schedule availability and check for conflicts with buffer time
-                $this->reservationService->validateAvailability(
-                    $reservation->barber_id,
-                    $data['reservation_date'],
-                    $data['start_time'],
-                    $data['end_time'],
-                    $reservation->id // Exclude current reservation
-                );
+            $this->bookingService->reschedule($reservation, $validated);
 
-                $reservation->update([
-                    'reservation_date' => $data['reservation_date'],
-                    'start_time' => $data['start_time'],
-                    'end_time' => $data['end_time'],
-                ]);
-            });
-        } catch (\Exception $e) {
+            return back()->with('success', 'Reservation rescheduled successfully.');
+        } catch (\RuntimeException $e) {
             return back()->withErrors(['error' => $e->getMessage()]);
-        }
+        } catch (\Throwable $e) {
+            report($e);
 
-        return redirect()->route('reservations.index')
-            ->with('success', 'Reservation rescheduled successfully.');
+            return back()->withErrors(['error' => 'Unable to reschedule this reservation.']);
+        }
     }
 
-    public function confirm(Request $request, Reservation $reservation)
+    public function confirm(Reservation $reservation): RedirectResponse
     {
         $user = Auth::user();
-        $barber = $user->barber;
 
-        // Ensure only the assigned barber can confirm
-        if (!$barber || $reservation->barber_id !== $barber->id) {
+        if (! $user?->barber || $user->barber->id !== $reservation->barber_id) {
             abort(403);
         }
 
-        if ($reservation->status !== 'pending') {
-            return back()->withErrors(['error' => 'Only pending reservations can be confirmed.']);
+        try {
+            $this->bookingService->confirm($reservation);
+
+            return back()->with('success', 'Reservation confirmed successfully.');
+        } catch (\RuntimeException|\DomainException $e) {
+            return back()->withErrors(['error' => $e->getMessage()]);
         }
-
-        $reservation->update(['status' => 'confirmed']);
-        $reservation->user->notify(new \App\Notifications\ReservationConfirmed($reservation));
-
-        return back()->with('success', 'Reservation confirmed successfully.');
     }
 }

@@ -1,8 +1,10 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\BarberDashboardController;
 use App\Http\Controllers\BookingController;
@@ -12,93 +14,217 @@ use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\AiController;
 use App\Http\Controllers\FavoriteController;
+use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\NotificationController;
 
-// Root Route: Redirects based on auth status
+/*
+|--------------------------------------------------------------------------
+| ROOT ROUTE
+|--------------------------------------------------------------------------
+*/
 Route::get('/', function () {
-    if (auth()->check()) {
-        return redirect()->route('role.redirect');
+    $user = request()->user();
+
+    if (! $user) {
+        Log::debug('auth.root.guest', [
+            'current_route' => request()->route()?->getName(),
+            'path' => request()->path(),
+            'redirect_target' => route('login', absolute: false),
+        ]);
+
+        return redirect()->route('login');
     }
-    return redirect()->route('login');
+
+    $target = $user->redirectPath();
+
+    Log::debug('auth.root.redirect', [
+        'user_id' => $user->id,
+        'role' => $user->role,
+        'current_route' => request()->route()?->getName(),
+        'path' => request()->path(),
+        'redirect_target' => $target,
+    ]);
+
+    return redirect()->to($target);
 });
 
-// Centralized Role Redirector
-Route::get('/redirect', function () {
-    $user = auth()->user();
-    
-    if ($user->isAdmin()) {
-        return redirect()->route('admin.dashboard');
-    } elseif ($user->isBarber()) {
-        return redirect()->route('barber.dashboard');
+/*
+|--------------------------------------------------------------------------
+| ROLE REDIRECT
+|--------------------------------------------------------------------------
+*/
+Route::get('/role.redirect', function () {
+    $user = request()->user();
+
+    if (! $user) {
+        return redirect()->route('login');
     }
-    
-    return redirect()->route('dashboard');
+
+    if (! $user->hasValidRole()) {
+        Log::warning('auth.role_redirect.invalid_role', [
+            'user_id' => $user->id,
+            'role' => $user->role,
+            'current_route' => request()->route()?->getName(),
+            'path' => request()->path(),
+            'decision' => 'abort_403',
+        ]);
+
+        abort(403, 'Invalid account role.');
+    }
+
+    $destination = $user->redirectPath();
+
+    if (request()->getPathInfo() === $destination) {
+        Log::warning('auth.role_redirect.self_redirect_blocked', [
+            'user_id' => $user->id,
+            'role' => $user->role,
+            'current_route' => request()->route()?->getName(),
+            'path' => request()->path(),
+            'redirect_target' => $destination,
+            'decision' => 'abort_403',
+        ]);
+
+        abort(403, 'Invalid role redirect target.');
+    }
+
+    Log::info('auth.role_redirect.redirect', [
+        'user_id' => $user->id,
+        'role' => $user->role,
+        'current_route' => request()->route()?->getName(),
+        'path' => request()->path(),
+        'redirect_target' => $destination,
+        'decision' => 'redirect_role_home',
+    ]);
+
+    return redirect()->to($destination);
 })->middleware('auth')->name('role.redirect');
 
-// Client Dashboard
-Route::middleware(['auth', 'role:client'])->get('/dashboard', function () {
-    return Inertia::render('Dashboard', [
-        'upcomingReservations' => auth()->user()->reservations()
-            ->with('barber.user')
-            ->where('reservation_date', '>=', now()->toDateString())
-            ->get(),
-    ]);
-})->name('dashboard');
-
-// Auth routes (Stable Breeze-like)
-Route::middleware('guest')->group(function () {
+/*
+|--------------------------------------------------------------------------
+| AUTH ROUTES
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['guest', 'throttle:10,1'])->group(function () {
     Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
     Route::post('/register', [RegisteredUserController::class, 'store']);
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::post('/login', [AuthenticatedSessionController::class, 'store']);
 });
 
-Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->middleware('auth')->name('logout');
+Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
+    ->middleware('auth')
+    ->name('logout');
 
-// Core Booking System
+/*
+|--------------------------------------------------------------------------
+| SHARED AUTHENTICATED MARKETPLACE ROUTES
+|--------------------------------------------------------------------------
+*/
 Route::middleware(['auth'])->group(function () {
     Route::get('/barbers', [BookingController::class, 'index'])->name('booking.barbers');
     Route::get('/book/{barber}', [BookingController::class, 'show'])->name('booking.select');
-    Route::post('/book', [BookingController::class, 'store'])->name('booking.store');
-    
-    // Client Side Management
-    Route::get('/reservations', [ReservationController::class, 'index'])->name('reservations.index');
-    Route::put('/reservations/{reservation}/cancel', [ReservationController::class, 'cancel'])->name('reservations.cancel');
-    Route::put('/reservations/{reservation}/reschedule', [ReservationController::class, 'reschedule'])->name('reservations.reschedule');
     Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
-    
-    // Light AI Suggestion
-    Route::post('/ai/suggest', [AiController::class, 'suggest'])->name('ai.suggest');
-
-    // Favorites
-    Route::get('/favorites', [FavoriteController::class, 'index'])->name('favorites.index');
-    Route::post('/barbers/{barber}/favorite', [FavoriteController::class, 'toggle'])->name('favorites.toggle');
 });
 
-// Payments & Checkout
+/*
+|--------------------------------------------------------------------------
+| SHARED AUTHENTICATED UTILITY ROUTES
+|--------------------------------------------------------------------------
+*/
 Route::middleware(['auth'])->group(function () {
-    Route::post('/checkout/{reservation}', [PaymentController::class, 'checkout'])->name('payment.checkout');
+    Route::get('/api/notifications', [NotificationController::class, 'index'])->name('notifications.api');
+    Route::put('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
+    Route::put('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
+});
+
+/*
+|--------------------------------------------------------------------------
+| CLIENT ACTION ROUTES
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'role:client'])->group(function () {
+
+    Route::post('/book', [BookingController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('booking.store');
+
+    Route::get('/reservations', [ReservationController::class, 'index'])->name('reservations.index');
+    Route::get('/reservations/{reservation}', [ReservationController::class, 'show'])->name('reservations.show');
+    Route::put('/reservations/{reservation}/cancel', [ReservationController::class, 'cancel'])->name('reservations.cancel');
+    Route::put('/reservations/{reservation}/reschedule', [ReservationController::class, 'reschedule'])->name('reservations.reschedule');
+
+    Route::post('/ai/suggest', [AiController::class, 'suggest'])->name('ai.suggest');
+
+    Route::get('/favorites', [FavoriteController::class, 'index'])->name('favorites.index');
+    Route::post('/barbers/{barber}/favorite', [FavoriteController::class, 'toggle'])->name('favorites.toggle');
+
+    Route::post('/reviews', [ReviewController::class, 'store'])
+        ->middleware('throttle:5,1')
+        ->name('reviews.store');
+
+    Route::match(['get', 'post'], '/checkout/{reservation}', [PaymentController::class, 'checkout'])
+        ->middleware('throttle:10,1')
+        ->name('payment.checkout');
+
     Route::get('/payment/success', [PaymentController::class, 'success'])->name('payment.success');
+
     Route::get('/payment/cancel', function () {
         return redirect()->route('dashboard')->with('error', 'Payment cancelled.');
     })->name('payment.cancel');
 });
 
-// Admin routes (Protected)
+/*
+|--------------------------------------------------------------------------
+| CLIENT DASHBOARD
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'role:client'])->get('/dashboard', function () {
+    return Inertia::render('Dashboard', [
+        'upcomingReservations' => request()->user()
+            ->reservations()
+            ->with('barber.user')
+            ->where('reservation_date', '>=', now()->toDateString())
+            ->get(),
+    ]);
+})->name('dashboard');
+
+/*
+|--------------------------------------------------------------------------
+| ADMIN DASHBOARD ROUTES
+|--------------------------------------------------------------------------
+*/
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
     Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
+    Route::get('/analytics/summary', [AnalyticsController::class, 'summary'])->name('admin.analytics.summary');
+    Route::get('/users', [AdminDashboardController::class, 'users'])->name('admin.users');
+    Route::get('/barbers', [AdminDashboardController::class, 'barbers'])->name('admin.barbers');
+    Route::get('/reservations', [AdminDashboardController::class, 'reservations'])->name('admin.reservations');
 });
 
-// Barber routes (Protected)
+/*
+|--------------------------------------------------------------------------
+| BARBER DASHBOARD ROUTES
+|--------------------------------------------------------------------------
+*/
 Route::middleware(['auth', 'role:barber'])->prefix('barber')->group(function () {
     Route::get('/dashboard', [BarberDashboardController::class, 'index'])->name('barber.dashboard');
     Route::get('/schedule', [BarberDashboardController::class, 'schedule'])->name('barber.schedule');
     Route::put('/schedule', [BarberDashboardController::class, 'updateSchedule'])->name('barber.schedule.update');
     Route::get('/reservations', [BarberDashboardController::class, 'reservations'])->name('barber.reservations');
     Route::get('/calendar', [BarberDashboardController::class, 'calendar'])->name('barber.calendar');
-    Route::put('/reservations/{reservation}/confirm', [ReservationController::class, 'confirm'])->name('barber.reservations.confirm');
+
+    Route::put('/reservations/{reservation}/confirm', [ReservationController::class, 'confirm'])
+        ->name('barber.reservations.confirm');
 });
 
-// Utility
+/*
+|--------------------------------------------------------------------------
+| HEALTH CHECK
+|--------------------------------------------------------------------------
+*/
 Route::get('/health', function () {
-    return response()->json(['status' => 'healthy', 'timestamp' => now()]);
+    return response()->json([
+        'status' => 'healthy',
+        'timestamp' => now()
+    ]);
 });

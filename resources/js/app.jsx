@@ -15,5 +15,6 @@ createInertiaApp({
     },
     progress: {
         color: '#C1121F', // Barber Red
+        showSpinner: true,
     },
 });

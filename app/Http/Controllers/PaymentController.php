@@ -2,100 +2,92 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Reservation;
-use App\Models\Payment;
-use Stripe\Stripe;
-use Stripe\Checkout\Session;
+use App\Services\PaymentService;
+use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
+use Inertia\Response;
 
+/**
+ * AUDIT FIX: P-1, P-2, P-5
+ */
 class PaymentController extends Controller
 {
-    public function checkout(Request $request, Reservation $reservation)
+    public function __construct(private readonly PaymentService $paymentService)
     {
-        // 1. Validate the reservation
-        if ($reservation->user_id !== auth()->id()) {
-            abort(403, 'Unauthorized access to reservation.');
+    }
+
+    /**
+     * AUDIT FIX: P-1 — Idempotent PaymentIntent creation.
+     *
+     * POST /checkout/{reservation}
+     *
+     * User can hit this multiple times (double-click, network retry).
+     * PaymentService will return the same PaymentIntent on each call.
+     */
+    public function checkout(Reservation $reservation): Response|RedirectResponse
+    {
+        $this->authorize('pay', $reservation);
+
+        if ($reservation->status === 'confirmed') {
+            return redirect()
+                ->route('payment.success')
+                ->with('reservation_id', $reservation->id)
+                ->with('already_paid', true);
         }
 
-        if ($reservation->status !== 'pending') {
-            return redirect()->route('dashboard')->with('error', 'This reservation is already processed.');
-        }
-
-        // Check if a completed payment already exists to prevent duplicate charges
-        if ($reservation->payment()->where('status', 'completed')->exists()) {
-            return redirect()->route('dashboard')->with('error', 'This reservation is already paid.');
-        }
-
-        // 2. Setup Stripe
-        $stripeKey = config('services.stripe.secret') ?? env('STRIPE_SECRET');
-        if (!$stripeKey) {
-            return redirect()->back()->with('error', 'Payment gateway is currently offline.');
-        }
-        
-        Stripe::setApiKey($stripeKey);
-
-        // 3. Create Checkout Session
         try {
-            $session = Session::create([
-                'payment_method_types' => ['card'],
-                'line_items' => [[
-                    'price_data' => [
-                        'currency' => 'usd',
-                        'product_data' => [
-                            'name' => 'BarberFlow Premium Grooming',
-                            'description' => "Appointment on {$reservation->reservation_date} at {$reservation->start_time}",
-                        ],
-                        'unit_amount' => ($reservation->total_price ?? 25.00) * 100, 
-                    ],
-                    'quantity' => 1,
-                ]],
-                'mode' => 'payment',
-                'success_url' => route('payment.success') . '?session_id={CHECKOUT_SESSION_ID}&res_id=' . $reservation->id,
-                'cancel_url' => route('payment.cancel'),
+            $intentData = $this->paymentService->createOrRetrievePaymentIntent($reservation);
+
+            return Inertia::render('Payment/Checkout', [
+                'reservation'   => $reservation->load('barber.user', 'hairstyle'),
+                'clientSecret'  => $intentData['client_secret'],
+                'stripeKey'     => config('services.stripe.key'),
             ]);
 
-            return redirect()->away($session->url);
-        } catch (\Exception $e) {
-            return redirect()->back()->with('error', 'Stripe session creation failed: ' . $e->getMessage());
+        } catch (\RuntimeException $e) {
+            return redirect()
+                ->route('dashboard')
+                ->withErrors(['payment' => $e->getMessage()]);
         }
     }
 
-    public function success(Request $request)
+    /**
+     * AUDIT FIX: P-5 — Prevent GET /payment/success from replaying business logic.
+     *
+     * This route only DISPLAYS a confirmation. All actual business logic
+     * (marking reservation confirmed, marking payment completed) is done
+     * exclusively in the Stripe webhook handler.
+     *
+     * This prevents:
+     *   - User bookmarking success URL and re-triggering logic
+     *   - Bot scraping the success URL
+     *   - Race between success redirect and webhook delivery
+     */
+    public function success(): Response|RedirectResponse
     {
-        $stripeKey = config('services.stripe.secret') ?? env('STRIPE_SECRET');
-        Stripe::setApiKey($stripeKey);
-        
-        $sessionId = $request->get('session_id');
-        $reservationId = $request->get('res_id');
-        $reservation = Reservation::findOrFail($reservationId);
+        // The reservation ID is passed via signed redirect from Stripe's return_url
+        // OR via session flash (set by webhook after processing)
+        $reservationId = session('reservation_id') ?? request()->query('reservation_id');
 
-        try {
-            $session = Session::retrieve($sessionId);
-
-            if ($session->payment_status === 'paid') {
-                // Prevent duplicate processing if already confirmed (e.g. page refresh)
-                if ($reservation->status === 'confirmed' && $reservation->payment()->where('status', 'completed')->exists()) {
-                    return redirect()->route('dashboard')->with('success', 'Payment already verified.');
-                }
-
-                $reservation->update(['status' => 'confirmed']);
-                $reservation->user->notify(new \App\Notifications\ReservationConfirmed($reservation));
-
-                Payment::create([
-                    'reservation_id' => $reservation->id,
-                    'user_id' => $reservation->user_id,
-                    'amount' => $reservation->total_price ?? 25.00,
-                    'provider' => 'stripe',
-                    'transaction_id' => $session->payment_intent,
-                    'status' => 'completed',
-                ]);
-
-                return redirect()->route('dashboard')->with('success', 'Payment verified. See you at the shop!');
-            }
-        } catch (\Exception $e) {
-            return redirect()->route('dashboard')->with('error', 'Verification error: ' . $e->getMessage());
+        if (! $reservationId) {
+            return redirect()->route('dashboard');
         }
 
-        return redirect()->route('dashboard')->with('error', 'Payment status could not be verified.');
+        $reservation = Reservation::with(['payment', 'barber.user'])
+            ->find($reservationId);
+
+        if (! $reservation) {
+            return redirect()->route('dashboard');
+        }
+
+        // Authorization: user can only view their own success page
+        if ($reservation->user_id !== auth()->id()) {
+            abort(403);
+        }
+
+        return Inertia::render('Payment/Success', [
+            'reservation' => $reservation,
+        ]);
     }
 }
