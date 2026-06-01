@@ -11,6 +11,10 @@ class Review extends Model
 
     protected $guarded = [];
 
+    protected $casts = [
+        'replied_at' => 'datetime',
+    ];
+
     public function user()
     {
         return $this->belongsTo(User::class)->withTrashed();

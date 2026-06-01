@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Reservation;
+use App\Models\Payment;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -30,12 +31,21 @@ class BookingService
         }
 
         DB::transaction(function () use ($reservation) {
+            $oldValues = $reservation->only(['status']);
             $reservation->update(['status' => 'cancelled']);
+            app(ActivityLogService::class)->record(
+                'reservation.cancelled',
+                $reservation,
+                $oldValues,
+                $reservation->only(['status']),
+                auth()->id() ?: $reservation->user_id
+            );
             
-            // Mark associated pending payments as failed
-            if ($reservation->payment && $reservation->payment->status === 'pending') {
-                $reservation->payment->update(['status' => 'failed']);
-            }
+            // Mark associated pending payments as failed.
+            Payment::query()
+                ->where('reservation_id', $reservation->id)
+                ->where('status', 'pending')
+                ->update(['status' => 'failed']);
 
             Log::info("Reservation #{$reservation->id} has been cancelled.");
 
@@ -61,6 +71,8 @@ class BookingService
         $endTime = $data['end_time'];
 
         DB::transaction(function () use ($reservation, $barberId, $date, $startTime, $endTime) {
+            $oldValues = $reservation->only(['reservation_date', 'start_time', 'end_time']);
+
             // Validate availability, excluding current reservation from collision checks
             $this->reservationService->validateAvailability(
                 $barberId,
@@ -76,6 +88,13 @@ class BookingService
                 'start_time' => $startTime,
                 'end_time' => $endTime,
             ]);
+            app(ActivityLogService::class)->record(
+                'reservation.rescheduled',
+                $reservation,
+                $oldValues,
+                $reservation->only(['reservation_date', 'start_time', 'end_time']),
+                auth()->id() ?: $reservation->user_id
+            );
 
             Log::info("Reservation #{$reservation->id} rescheduled to {$date} ({$startTime} - {$endTime}).");
 
@@ -94,7 +113,15 @@ class BookingService
         }
 
         DB::transaction(function () use ($reservation) {
+            $oldValues = $reservation->only(['status']);
             $reservation->update(['status' => 'confirmed']);
+            app(ActivityLogService::class)->record(
+                'reservation.confirmed',
+                $reservation,
+                $oldValues,
+                $reservation->only(['status']),
+                auth()->id() ?: $reservation->barber?->user_id
+            );
 
             Log::info("Reservation #{$reservation->id} has been confirmed by barber.");
 

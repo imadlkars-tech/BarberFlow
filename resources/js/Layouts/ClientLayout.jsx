@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import NotificationBell from '../Components/NotificationBell';
+import LogoutButton from '../Components/LogoutButton';
 
 export default function ClientLayout({ children }) {
     const { auth } = usePage().props || {};
@@ -52,14 +53,11 @@ export default function ClientLayout({ children }) {
                                             <span className="text-xs font-bold text-gray-400 uppercase tracking-tighter">Welcome</span>
                                             <span className="text-sm font-bold text-gray-900 dark:text-gray-100">{user.name}</span>
                                         </div>
-                                        <Link 
-                                            href="/logout" 
-                                            method="post" 
-                                            as="button" 
+                                        <LogoutButton
                                             className="inline-flex items-center px-4 py-2 border border-transparent text-xs font-black rounded-lg text-white bg-[var(--color-accent)] hover:bg-red-700 transition uppercase"
                                         >
                                             Logout
-                                        </Link>
+                                        </LogoutButton>
                                     </div>
                                 ) : (
                                     <div className="flex space-x-4">

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import NotificationBell from '../Components/NotificationBell';
+import LogoutButton from '../Components/LogoutButton';
 
 export default function BarberLayout({ children }) {
     const { auth } = usePage().props || {};
@@ -48,14 +49,11 @@ export default function BarberLayout({ children }) {
                                 <span className="text-xs font-bold text-gray-400 uppercase tracking-tighter">Barber Profile</span>
                                 <span className="text-sm font-bold text-gray-900 dark:text-gray-100">{barber?.name || 'Barber'}</span>
                             </div>
-                            <Link 
-                                href="/logout" 
-                                method="post" 
-                                as="button" 
+                            <LogoutButton
                                 className="inline-flex items-center px-4 py-2 border border-gray-200 dark:border-gray-700 text-xs font-black rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition uppercase"
                             >
                                 Logout
-                            </Link>
+                            </LogoutButton>
                         </div>
                     </div>
                 </div>

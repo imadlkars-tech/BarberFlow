@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import NotificationBell from '../Components/NotificationBell';
+import LogoutButton from '../Components/LogoutButton';
 
 export default function AdminLayout({ children }) {
     const { auth } = usePage().props || {};
@@ -55,14 +56,11 @@ export default function AdminLayout({ children }) {
                             <div className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Root Admin</div>
                         </div>
                     </div>
-                    <Link 
-                        href="/logout" 
-                        method="post" 
-                        as="button" 
+                    <LogoutButton
                         className="w-full py-4 rounded-xl border border-white/10 text-[10px] font-black uppercase tracking-widest text-gray-400 hover:bg-red-500 hover:text-white transition"
                     >
                         Terminate Session
-                    </Link>
+                    </LogoutButton>
                 </div>
             </aside>
 

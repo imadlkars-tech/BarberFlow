@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Barber;
+use App\Models\Review;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class ClientAccessTest extends TestCase
@@ -31,5 +34,78 @@ class ClientAccessTest extends TestCase
 
         $this->actingAs($client)->get('/admin/dashboard')->assertRedirect('/dashboard');
         $this->actingAs($client)->get('/barber/dashboard')->assertRedirect('/dashboard');
+    }
+
+    public function test_non_clients_cannot_open_client_booking_area(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $barberUser = User::factory()->create(['role' => 'barber']);
+
+        $this->actingAs($admin)->get('/barbers')->assertRedirect('/admin/dashboard');
+        $this->actingAs($admin)->get('/services')->assertRedirect('/admin/dashboard');
+        $this->actingAs($barberUser)->get('/barbers')->assertRedirect('/barber/dashboard');
+        $this->actingAs($barberUser)->get('/services')->assertRedirect('/barber/dashboard');
+    }
+
+    public function test_ai_suggestion_has_safe_fallback_when_services_are_empty(): void
+    {
+        $client = User::factory()->create(['role' => 'client']);
+
+        $this->actingAs($client)
+            ->postJson('/ai/suggest', ['preference' => 'clean fade'])
+            ->assertOk()
+            ->assertJsonPath('suggestion.name', 'Classic Haircut');
+    }
+
+    public function test_ai_suggestion_requires_authenticated_client(): void
+    {
+        $this->postJson('/ai/suggest', ['preference' => 'clean fade'])
+            ->assertUnauthorized();
+    }
+
+    public function test_ai_suggestion_accepts_authenticated_csrf_session_request(): void
+    {
+        $client = User::factory()->create(['role' => 'client']);
+        $token = 'csrf-test-token';
+
+        $this->withMiddleware()
+            ->withSession(['_token' => $token])
+            ->actingAs($client)
+            ->post('/ai/suggest', [
+                '_token' => $token,
+                'preference' => 'clean fade',
+            ])
+            ->assertOk()
+            ->assertJsonPath('suggestion.name', 'Classic Haircut');
+    }
+
+    public function test_barber_listing_exposes_review_average_for_rating_cards(): void
+    {
+        $client = User::factory()->create(['role' => 'client']);
+        $barberUser = User::factory()->create(['role' => 'barber']);
+        $barber = Barber::create([
+            'user_id' => $barberUser->id,
+            'bio' => 'Highly reviewed barber',
+            'experience_years' => 5,
+        ]);
+
+        Review::create([
+            'user_id' => $client->id,
+            'barber_id' => $barber->id,
+            'rating' => 4,
+        ]);
+        Review::create([
+            'user_id' => $client->id,
+            'barber_id' => $barber->id,
+            'rating' => 5,
+        ]);
+
+        $this->actingAs($client)
+            ->get('/barbers')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Booking/BarberList')
+                ->where('barbers.data.0.reviews_avg_rating', 4.5)
+                ->where('barbers.data.0.reviews_count', 2));
     }
 }

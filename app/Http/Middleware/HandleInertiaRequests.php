@@ -42,6 +42,7 @@ class HandleInertiaRequests extends Middleware
                     ? \App\Models\Notification::where('user_id', $request->user()->id)->where('is_read', false)->count() 
                     : 0,
             ],
+            'csrfToken' => csrf_token(),
             'flash' => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),

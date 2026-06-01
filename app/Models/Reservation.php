@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 class Reservation extends Model
 {
@@ -17,6 +18,8 @@ class Reservation extends Model
         'start_time' => 'datetime:H:i',
         'end_time' => 'datetime:H:i',
         'total_price' => 'decimal:2',
+        'checked_in_at' => 'datetime',
+        'no_show_marked_at' => 'datetime',
     ];
 
     public function user()
@@ -45,6 +48,11 @@ class Reservation extends Model
         return $this->hasOne(Payment::class);
     }
 
+    public function checkedInBy()
+    {
+        return $this->belongsTo(User::class, 'checked_in_by')->withTrashed();
+    }
+
     public function review()
     {
         return $this->hasOne(Review::class);
@@ -57,6 +65,12 @@ class Reservation extends Model
 
     protected static function booted()
     {
+        static::creating(function ($reservation) {
+            if (! $reservation->qr_code) {
+                $reservation->qr_code = Str::random(48);
+            }
+        });
+
         static::updating(function ($reservation) {
             if (! $reservation->isDirty('status')) {
                 return;

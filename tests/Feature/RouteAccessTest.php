@@ -62,11 +62,7 @@ class RouteAccessTest extends TestCase
 
         $this->mock(PaymentService::class, function ($mock) {
             $mock->shouldReceive('createOrRetrievePaymentIntent')
-                ->once()
-                ->andReturn([
-                    'client_secret' => 'pi_test_secret',
-                    'payment_intent_id' => 'pi_test',
-                ]);
+                ->never();
         });
 
         $this->actingAs($client)

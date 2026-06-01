@@ -39,7 +39,12 @@ return [
         'key' => env('STRIPE_KEY'),
         'secret' => env('STRIPE_SECRET'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        'currency' => env('STRIPE_CURRENCY', 'mad'),
+    ],
+
+    'check_in' => [
+        'base_url' => env('PUBLIC_CHECK_IN_BASE_URL'),
+        'qr_api_url' => env('QR_CODE_API_URL', 'https://api.qrserver.com/v1/create-qr-code/'),
     ],
 
 ];
-

@@ -15,6 +15,8 @@ class ReviewController extends Controller
     public function store(StoreReviewRequest $request): RedirectResponse
     {
         $user = Auth::user();
+        abort_unless($user, 401);
+
         $reservation = Reservation::findOrFail($request->validated('reservation_id'));
 
         if ($reservation->user_id !== $user->id) {

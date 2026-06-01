@@ -9,7 +9,6 @@ use App\Models\Location;
 use App\Models\Schedule;
 use App\Models\Hairstyle;
 use App\Models\Service;
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -21,56 +20,77 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         // 1. Create Admin
-        User::create([
-            'name' => 'System Admin',
-            'email' => 'admin@barberflow.com',
-            'password' => Hash::make('password'),
-            'role' => 'admin',
-        ]);
+        User::updateOrCreate(
+            ['email' => 'admin@barberflow.com'],
+            [
+                'name' => 'Admin BarberFlow',
+                'password' => Hash::make('password'),
+                'role' => 'admin',
+            ]
+        );
 
-        // 2. Create Clients (Users)
-        $client = User::create([
-            'name' => 'John Doe',
-            'email' => 'client@barberflow.com',
-            'password' => Hash::make('password'),
-            'role' => 'client',
-        ]);
+        // 2. Create Client (Yassine El Mansouri)
+        User::updateOrCreate(
+            ['email' => 'client@barberflow.com'],
+            [
+                'name' => 'Yassine El Mansouri',
+                'avatar_url' => '/storage/barbers/barber-15.jpg', // Local asset path
+                'password' => Hash::make('password'),
+                'role' => 'client',
+            ]
+        );
 
-        // 3. Create Barber
-        $barberUser = User::create([
-            'name' => 'Master Barber',
-            'email' => 'barber@barberflow.com',
-            'password' => Hash::make('password'),
-            'role' => 'barber',
-        ]);
+        // 3. Create Barber (Amine Alaoui)
+        $barberUser = User::updateOrCreate(
+            ['email' => 'barber@barberflow.com'],
+            [
+                'name' => 'Amine Alaoui',
+                'avatar_url' => '/storage/barbers/barber-20.jpg', // Local asset path
+                'password' => Hash::make('password'),
+                'role' => 'barber',
+            ]
+        );
 
-        $barber = Barber::create([
-            'user_id' => $barberUser->id,
-            'bio' => '10 years of professional grooming experience.',
-            'experience_years' => 10,
-        ]);
+        $barber = Barber::updateOrCreate(
+            ['user_id' => $barberUser->id],
+            [
+                'bio' => 'Barber marocain avec 10 ans d\'experience en fades, barbe et coupes classiques.',
+                'experience_years' => 10,
+                'slug' => 'amine-alaoui-casablanca',
+                'specialties' => ['Fade', 'Beard Trim', 'Classic Cut'],
+                'portfolio_images' => [
+                    '/storage/portfolio/portfolio-10.jpg', // Local asset path
+                    '/storage/portfolio/portfolio-11.jpg', // Local asset path
+                    '/storage/portfolio/portfolio-12.jpg', // Local asset path
+                ],
+            ]
+        );
 
         // 4. Create Location and Shop
         $location = Location::create([
-            'address' => '123 Grooming Ave',
-            'city' => 'New York',
-            'state' => 'NY',
-            'zip_code' => '10001',
-            'latitude' => 40.7128,
-            'longitude' => -74.0060,
+            'address' => 'Boulevard Zerktouni 123, Quartier Maarif',
+            'city' => 'Casablanca',
+            'state' => 'Casablanca-Settat',
+            'zip_code' => '20000',
+            'latitude' => 33.573110,
+            'longitude' => -7.589843,
         ]);
 
-        BarberShop::create([
-            'barber_id' => $barber->id,
-            'location_id' => $location->id,
-            'name' => 'Premium Cuts NYC',
-            'description' => 'The best fades in the city.',
-            'contact_email' => 'hello@premiumcuts.nyc',
-            'contact_phone' => '555-0199',
-        ]);
+        BarberShop::updateOrCreate(
+            ['barber_id' => $barber->id],
+            [
+                'location_id' => $location->id,
+                'name' => 'Atlas Cuts Maarif',
+                'description' => 'Salon moderne pour coupes, fades et barbe au centre de Casablanca.',
+                'contact_email' => 'hello@atlascuts.ma',
+                'contact_phone' => '+212 6 61 22 33 44',
+                'logo_url' => '/storage/shops/shop-5.jpg', // Local asset path
+            ]
+        );
 
-        // 5. Create Schedules (Monday to Friday, 9 AM to 6 PM)
-        for ($i = 1; $i <= 5; $i++) {
+        // 5. Create Schedules (Monday to Saturday, 9 AM to 6 PM)
+        $barber->schedules()->delete();
+        for ($i = 1; $i <= 6; $i++) {
             Schedule::create([
                 'barber_id' => $barber->id,
                 'day_of_week' => $i,
@@ -79,48 +99,43 @@ class DatabaseSeeder extends Seeder
                 'is_available' => true,
             ]);
         }
-
-        // 6. Create Sample Hairstyles
-        Hairstyle::create([
-            'name' => 'Classic Fade',
-            'description' => 'A clean, modern fade.',
-            'image_url' => '/images/fade.jpg',
-            'face_shapes_suited' => json_encode(['Oval', 'Square', 'Round']),
-            'hair_type_suited' => json_encode(['Straight', 'Wavy']),
-            'popularity_score' => 100,
-            'estimated_price' => 35.00,
+        Schedule::create([
+            'barber_id' => $barber->id,
+            'day_of_week' => 0,
+            'start_time' => '00:00:00',
+            'end_time' => '00:00:00',
+            'is_available' => false,
         ]);
 
-        Hairstyle::create([
-            'name' => 'Pompadour',
-            'description' => 'Vintage style with modern flair.',
-            'image_url' => '/images/pomp.jpg',
-            'face_shapes_suited' => json_encode(['Oval', 'Diamond']),
-            'hair_type_suited' => json_encode(['Straight', 'Thick']),
-            'popularity_score' => 85,
-            'estimated_price' => 45.00,
-        ]);
+        // 6. Create Services
+        Service::updateOrCreate(
+            ['name' => 'Classic Haircut'],
+            [
+                'description' => 'Precision cut and style.',
+                'price' => 70.00,
+                'duration_minutes' => 30,
+            ]
+        );
 
-        // 7. Create Services
-        Service::create([
-            'name' => 'Classic Haircut',
-            'description' => 'Precision cut and style.',
-            'price' => 25.00,
-            'duration_minutes' => 30,
-        ]);
+        Service::updateOrCreate(
+            ['name' => 'Beard Trim'],
+            [
+                'description' => 'Shape and line up.',
+                'price' => 40.00,
+                'duration_minutes' => 15,
+            ]
+        );
 
-        Service::create([
-            'name' => 'Beard Trim',
-            'description' => 'Shape and line up.',
-            'price' => 15.00,
-            'duration_minutes' => 15,
-        ]);
+        Service::updateOrCreate(
+            ['name' => 'Full Service'],
+            [
+                'description' => 'Haircut + Beard + Hot Towel.',
+                'price' => 130.00,
+                'duration_minutes' => 60,
+            ]
+        );
 
-        Service::create([
-            'name' => 'Full Service',
-            'description' => 'Haircut + Beard + Hot Towel.',
-            'price' => 50.00,
-            'duration_minutes' => 60,
-        ]);
+        // 7. Call the upgraded ProductionBarberSeeder to populate the full Moroccan ecosystem
+        $this->call(ProductionBarberSeeder::class);
     }
 }

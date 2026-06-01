@@ -6,6 +6,7 @@ use App\Models\Reservation;
 use App\Models\Schedule;
 use App\Models\ScheduleException;
 use App\Models\Barber;
+use App\Jobs\EnsureReservationQrCode;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Exception;
@@ -82,6 +83,14 @@ class ReservationService
             $reservation = Reservation::create($data);
 
             Log::info("Successfully created Reservation #{$reservation->id} for User #{$reservation->user_id}");
+            app(ActivityLogService::class)->record(
+                'reservation.created',
+                $reservation,
+                [],
+                $reservation->only(['user_id', 'barber_id', 'reservation_date', 'start_time', 'end_time', 'status', 'total_price']),
+                $reservation->user_id
+            );
+            EnsureReservationQrCode::dispatch($reservation->id)->afterCommit();
 
             // Invalidate analytics cache
             app(\App\Services\AnalyticsService::class)->clearAllCacheForReservation($data['barber_id']);
@@ -95,18 +104,13 @@ class ReservationService
      */
     public function validateAvailability($barberId, $date, $startTime, $endTime, $excludeId = null)
     {
-        // 1. Acquire an exclusive lock on the Barber record for the duration of the transaction.
-        // This serializes concurrent booking requests for the same barber, 
-        // completely preventing Phantom Read double-booking race conditions.
-        Barber::where('id', $barberId)->lockForUpdate()->first();
-
-        // 2. Check Working Hours
+        // 1. Check Working Hours
         $this->ensureAvailability($barberId, $date, $startTime, $endTime);
 
         $barber = Barber::findOrFail($barberId);
         $buffer = $barber->buffer_time_minutes ?? 0;
 
-        // 2. Check for Overlaps with Atomic Locking
+        // 2. Check for Overlaps with Atomic Locking (locks only the exact barber, date, and overlapping slots)
         $checkStartTime = Carbon::parse($startTime)->subMinutes($buffer)->toTimeString();
         $checkEndTime = Carbon::parse($endTime)->addMinutes($buffer)->toTimeString();
 
@@ -118,7 +122,7 @@ class ReservationService
             $query->where('id', '!=', $excludeId);
         }
 
-        $conflict = $query->where(function ($query) use ($checkStartTime, $checkEndTime) {
+        $conflicting = $query->where(function ($query) use ($checkStartTime, $checkEndTime) {
                 $query->where(function ($q) use ($checkStartTime, $checkEndTime) {
                     $q->where('start_time', '>', $checkStartTime)
                       ->where('start_time', '<', $checkEndTime);
@@ -132,10 +136,10 @@ class ReservationService
                       ->where('end_time', '>=', $checkEndTime);
                 });
             })
-            ->lockForUpdate() // Prevents race conditions
-            ->exists();
+            ->lockForUpdate() // Prevents race conditions securely for the exact barber, date, and slot
+            ->get();
 
-        if ($conflict) {
+        if ($conflicting->isNotEmpty()) {
             Log::warning("Booking conflict detected: Barber #{$barberId} on {$date} between {$startTime} and {$endTime}");
             throw new Exception("This time slot is already reserved or conflicts with another booking.");
         }

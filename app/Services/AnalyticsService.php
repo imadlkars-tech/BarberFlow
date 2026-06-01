@@ -20,8 +20,8 @@ class AnalyticsService
             'totalReservations' => Cache::remember('admin_total_reservations', 600, fn() => Reservation::count()),
             'activeBarbers' => Cache::remember('admin_active_barbers', 600, fn() => Barber::count()),
             'reservationsToday' => Cache::remember('admin_reservations_today', 300, fn() => Reservation::whereDate('reservation_date', Carbon::today())->count()),
-            'totalRevenue' => Cache::remember('admin_total_revenue', 600, fn() => Payment::where('status', 'completed')->sum('amount')),
-            'monthlyRevenue' => Cache::remember('admin_monthly_revenue', 600, fn() => Payment::where('status', 'completed')
+            'totalRevenue' => Cache::remember('admin_total_revenue', 600, fn() => Payment::whereIn('status', ['completed', 'paid'])->sum('amount')),
+            'monthlyRevenue' => Cache::remember('admin_monthly_revenue', 600, fn() => Payment::whereIn('status', ['completed', 'paid'])
                 ->where('created_at', '>=', Carbon::now()->startOfMonth())
                 ->sum('amount')),
             'latestReservations' => Reservation::with(['user', 'barber.user'])
@@ -85,6 +85,7 @@ class AnalyticsService
         Cache::forget('admin_monthly_revenue');
         Cache::forget('admin.dashboard.stats');
         Cache::forget('analytics:summary');
+        Cache::forget('analytics:pro:v2');
         Cache::forget('barbers:list:version');
         Cache::forget('barbers:top:10');
     }

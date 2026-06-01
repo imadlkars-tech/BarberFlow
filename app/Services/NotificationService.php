@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Events\NotificationCreated;
 use App\Models\Notification;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class NotificationService
 {
@@ -12,6 +15,64 @@ class NotificationService
     public const EVENT_RESERVATION_CANCELLED = 'reservation.cancelled';
     public const EVENT_PAYMENT_COMPLETED = 'payment.completed';
     public const EVENT_REVIEW_CREATED = 'review.created';
+    public const EVENT_MESSAGE_RECEIVED = 'message.received';
+
+    public function createForUser(
+        int $userId,
+        string $title,
+        string $message,
+        ?string $type = null,
+        array $data = [],
+        bool $deduplicate = false
+    ): Notification
+    {
+        if ($deduplicate) {
+            $existing = Notification::query()
+                ->where('user_id', $userId)
+                ->where('title', $title)
+                ->where('message', $message)
+                ->where('created_at', '>=', now()->subMinutes(10))
+                ->latest()
+                ->first();
+
+            if ($existing) {
+                Log::info('Duplicate notification suppressed.', [
+                    'notification_id' => $existing->id,
+                    'user_id' => $userId,
+                    'type' => $type,
+                ]);
+
+                return $existing;
+            }
+        }
+
+        $payload = [
+            'user_id' => $userId,
+            'title' => $title,
+            'message' => $message,
+            'is_read' => false,
+        ];
+
+        if (Schema::hasColumn('notifications', 'type')) {
+            $payload['type'] = $type;
+        }
+
+        if (Schema::hasColumn('notifications', 'data')) {
+            $payload['data'] = $data;
+        }
+
+        $notification = Notification::create($payload);
+
+        Log::info('Notification created.', [
+            'notification_id' => $notification->id,
+            'user_id' => $userId,
+            'type' => $type,
+        ]);
+
+        event(new NotificationCreated($notification));
+
+        return $notification;
+    }
 
     public function unreadForUser(int $userId): Collection
     {

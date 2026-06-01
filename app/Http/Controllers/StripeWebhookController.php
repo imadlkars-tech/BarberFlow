@@ -42,6 +42,16 @@ class StripeWebhookController extends Controller
         $sigHeader = $request->header('Stripe-Signature');
         $secret    = config('services.stripe.webhook_secret');
 
+        if (! $secret || ! $sigHeader) {
+            Log::warning('Stripe webhook rejected because signature configuration is incomplete.', [
+                'has_secret' => (bool) $secret,
+                'has_signature' => (bool) $sigHeader,
+                'ip' => $request->ip(),
+            ]);
+
+            return response('Webhook signature verification unavailable', 400);
+        }
+
         // ── Verify webhook signature ─────────────────────────────────────────────
         try {
             $event = Webhook::constructEvent($payload, $sigHeader, $secret);
@@ -62,7 +72,7 @@ class StripeWebhookController extends Controller
         ]);
 
         // ── Deduplicate Webhook Event (Idempotency) ──────────────────────────────
-        $eventProcessed = DB::table('processed_stripe_events')
+        $eventProcessed = DB::table('webhook_events')
             ->where('event_id', $event->id)
             ->exists();
 
@@ -75,8 +85,18 @@ class StripeWebhookController extends Controller
 
         // Save event ID to DB to prevent duplicate concurrent/subsequent processing
         try {
-            DB::table('processed_stripe_events')->insert([
-                'event_id'   => $event->id,
+            DB::table('webhook_events')->insert([
+                'provider' => 'stripe',
+                'event_id' => $event->id,
+                'event_type' => $event->type,
+                'status' => 'received',
+                'payload' => json_encode($event->toArray()),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            DB::table('processed_stripe_events')->insertOrIgnore([
+                'event_id' => $event->id,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -101,9 +121,26 @@ class StripeWebhookController extends Controller
                     $event->id,
                     $event->data->object->id
                 ),
+                'checkout.session.completed' => $this->paymentService->handleCheckoutSessionCompleted(
+                    $event->id,
+                    $event->data->object->id
+                ),
+                'charge.refunded' => $this->paymentService->handlePaymentRefunded(
+                    $event->id,
+                    $event->data->object->payment_intent ?? null,
+                    $event->data->object->id ?? null
+                ),
                 // Add more event types as needed
                 default => Log::info('Unhandled Stripe event type', ['type' => $event->type]),
             };
+
+            DB::table('webhook_events')
+                ->where('event_id', $event->id)
+                ->update([
+                    'status' => 'processed',
+                    'processed_at' => now(),
+                    'updated_at' => now(),
+                ]);
         } catch (\Throwable $e) {
             // Log the error but STILL return 200 to Stripe.
             // Returning 4xx/5xx would cause Stripe to retry the webhook,
@@ -115,6 +152,13 @@ class StripeWebhookController extends Controller
                 'error'      => $e->getMessage(),
                 'trace'      => $e->getTraceAsString(),
             ]);
+
+            DB::table('webhook_events')
+                ->where('event_id', $event->id)
+                ->update([
+                    'status' => 'failed',
+                    'updated_at' => now(),
+                ]);
         }
 
         // Always return 200 after signature verification passes

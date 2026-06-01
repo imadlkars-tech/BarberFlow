@@ -19,6 +19,18 @@ class AiController extends Controller
         $preference = strtolower($request->preference);
         $services = Service::all();
 
+        if ($services->isEmpty()) {
+            $suggestion = (object) [
+                'name' => 'Classic Haircut',
+                'price' => 25.00,
+            ];
+
+            return response()->json([
+                'suggestion' => $suggestion,
+                'message' => "Based on your preference for '{$preference}', we recommend our {$suggestion->name}.",
+            ]);
+        }
+
         // Simple keyword matching for "AI" feel without microservices
         $suggestion = null;
         if (str_contains($preference, 'short') || str_contains($preference, 'fade')) {
@@ -29,8 +41,8 @@ class AiController extends Controller
             $suggestion = $services->where('name', 'Full Service')->first();
         }
 
-        if (!$suggestion) {
-            $suggestion = $services->random() ?? (object)['name' => 'Classic Haircut', 'price' => 25.00];
+        if (! $suggestion) {
+            $suggestion = $services->random();
         }
 
         return response()->json([

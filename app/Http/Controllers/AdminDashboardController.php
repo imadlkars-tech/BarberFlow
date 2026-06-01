@@ -45,8 +45,8 @@ class AdminDashboardController extends Controller
                 'totalReservations' => Reservation::count(),
                 'activeBarbers' => Barber::count(),
                 'reservationsToday' => Reservation::whereDate('reservation_date', now()->toDateString())->count(),
-                'totalRevenue' => Payment::where('status', 'completed')->sum('amount'),
-                'monthlyRevenue' => Payment::where('status', 'completed')
+                'totalRevenue' => Payment::whereIn('status', ['completed', 'paid'])->sum('amount'),
+                'monthlyRevenue' => Payment::whereIn('status', ['completed', 'paid'])
                     ->where('created_at', '>=', now()->startOfMonth())
                     ->sum('amount'),
                 'pendingReservations' => Reservation::where('status', 'pending')->count(),
@@ -64,7 +64,7 @@ class AdminDashboardController extends Controller
     {
         $start = now()->startOfMonth()->subMonths(5);
 
-        $payments = Payment::where('status', 'completed')
+        $payments = Payment::whereIn('status', ['completed', 'paid'])
             ->where('created_at', '>=', $start)
             ->get(['amount', 'created_at'])
             ->groupBy(fn (Payment $payment) => $payment->created_at->format('Y-m'))

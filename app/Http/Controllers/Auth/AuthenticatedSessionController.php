@@ -34,8 +34,10 @@ class AuthenticatedSessionController extends Controller
         ]);
 
         if (Auth::guard('web')->attempt($credentials, $request->boolean('remember'))) {
+            $intended = $request->session()->pull('url.intended');
+
             $request->session()->regenerate();
-            $request->session()->forget(['url.intended', 'error']);
+            $request->session()->forget(['error']);
 
             $user = Auth::guard('web')->user();
 
@@ -66,7 +68,7 @@ class AuthenticatedSessionController extends Controller
                 ]);
             }
 
-            $target = $user->redirectPath();
+            $target = $this->allowedIntendedUrl($intended, $user->role) ?: $user->redirectPath();
 
             Log::info('auth.login.success', [
                 'user_id' => $user->id,
@@ -107,5 +109,26 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerateToken();
 
         return redirect('/');
+    }
+
+    private function allowedIntendedUrl(?string $intended, string $role): ?string
+    {
+        if (! $intended) {
+            return null;
+        }
+
+        $path = parse_url($intended, PHP_URL_PATH) ?: '/';
+
+        return match ($role) {
+            'barber' => str_starts_with($path, '/barber') ? $intended : null,
+            'client' => (
+                str_starts_with($path, '/book')
+                || str_starts_with($path, '/barbers')
+                || str_starts_with($path, '/reservations')
+                || str_starts_with($path, '/checkout')
+            ) ? $intended : null,
+            'admin' => str_starts_with($path, '/admin') ? $intended : null,
+            default => null,
+        };
     }
 }

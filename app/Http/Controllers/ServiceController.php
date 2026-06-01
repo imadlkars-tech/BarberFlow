@@ -11,7 +11,7 @@ class ServiceController extends Controller
     public function index()
     {
         return Inertia::render('Client/Services', [
-            'services' => Cache::remember('services:index', now()->addMinutes(10), fn () => Service::query()
+            'services' => Cache::remember('services:index', now()->addMinutes(30), fn () => Service::query()
                 ->get()),
         ]);
     }

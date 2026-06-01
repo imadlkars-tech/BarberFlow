@@ -39,12 +39,16 @@ class BarberRankingService
 
     public function recommendations(?string $city = null, int $limit = 6)
     {
+        $city = $city !== null ? trim($city) : null;
+        $city = $city !== '' ? $city : null;
+        $normalizedCity = $city !== null ? strtolower($city) : null;
+
         $cacheKey = 'barbers:recommendations:' . sha1(json_encode([
-            'city' => $city,
+            'city' => $normalizedCity,
             'limit' => $limit,
         ]));
 
-        return Cache::remember($cacheKey, now()->addMinutes(10), function () use ($city, $limit) {
+        return Cache::remember($cacheKey, now()->addMinutes(10), function () use ($normalizedCity, $limit) {
             $query = Barber::query()
                 ->with('user:id,name,email,avatar_url', 'barberShop.location')
                 ->withAvg('reviews', 'rating')
@@ -52,14 +56,14 @@ class BarberRankingService
                     'reservations as completed_reservations_count' => fn (Builder $query) => $query->where('status', 'completed'),
                 ]);
 
-            if ($city) {
+            if ($normalizedCity) {
                 $query->orderByRaw(
                     'case when exists (
                         select 1 from barber_shops
                         inner join locations on locations.id = barber_shops.location_id
-                        where barber_shops.barber_id = barbers.id and locations.city = ?
+                        where barber_shops.barber_id = barbers.id and lower(trim(locations.city)) = ?
                     ) then 0 else 1 end',
-                    [$city]
+                    [$normalizedCity]
                 );
             }
 

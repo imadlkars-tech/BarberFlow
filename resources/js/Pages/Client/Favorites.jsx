@@ -24,7 +24,7 @@ export default function Favorites({ favorites = [] }) {
                             const cityName = barber?.barber_shop?.location?.city;
 
                             return (
-                                <div key={barber.id} className="group relative bg-white dark:bg-gray-800 rounded-[2.5rem] shadow-xl overflow-hidden border border-gray-100 dark:border-gray-700 hover:shadow-2xl transition-all duration-500 transform hover:-translate-y-2">
+                                <div key={barber.id} className="group relative overflow-hidden rounded-lg border border-gray-100 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md dark:border-gray-700 dark:bg-gray-800">
                                     <div className="h-72 relative overflow-hidden">
                                         <img
                                             src={barber?.user?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(barber?.user?.name || 'Barber')}&size=512&background=002030&color=fff`}
@@ -73,14 +73,14 @@ export default function Favorites({ favorites = [] }) {
                                             {barber.bio || 'Expert in precision cuts, modern fades, and luxury beard grooming services.'}
                                         </p>
 
-                                        <div className="flex items-center justify-between pt-8 border-t border-gray-50 dark:border-gray-700">
+                                        <div className="flex flex-col gap-5 border-t border-gray-50 pt-8 dark:border-gray-700 sm:flex-row sm:items-center sm:justify-between">
                                             <div className="flex flex-col">
                                                 <span className="text-[10px] text-gray-400 uppercase font-black tracking-[0.2em]">Service</span>
                                                 <span className="text-2xl font-black text-[var(--color-primary)] tracking-tight">$25.00</span>
                                             </div>
                                             <Link
                                                 href={`/book/${barber.id}`}
-                                                className="bg-[var(--color-primary)] hover:bg-[#002030] text-white px-8 py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition shadow-xl transform active:scale-95"
+                                                className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[var(--color-primary)] px-6 py-3 text-center text-xs font-black uppercase tracking-widest text-white shadow-sm transition hover:bg-[#002030]"
                                             >
                                                 Book Again
                                             </Link>

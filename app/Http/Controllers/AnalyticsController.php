@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Payment;
 use App\Models\Reservation;
 use App\Services\BarberRankingService;
+use App\Services\AnalyticsServiceV2;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 
@@ -15,8 +16,8 @@ class AnalyticsController extends Controller
         return response()->json(Cache::remember('analytics:summary', now()->addMinutes(10), function () use ($ranking) {
             return [
                 'revenue' => [
-                    'total' => (float) Payment::where('status', 'completed')->sum('amount'),
-                    'monthly' => (float) Payment::where('status', 'completed')
+                    'total' => (float) Payment::whereIn('status', ['completed', 'paid'])->sum('amount'),
+                    'monthly' => (float) Payment::whereIn('status', ['completed', 'paid'])
                         ->where('created_at', '>=', now()->startOfMonth())
                         ->sum('amount'),
                 ],
@@ -30,5 +31,10 @@ class AnalyticsController extends Controller
                 'top_barbers' => $ranking->topBarbers(10),
             ];
         }));
+    }
+
+    public function pro(AnalyticsServiceV2 $analytics): JsonResponse
+    {
+        return response()->json($analytics->dashboard());
     }
 }

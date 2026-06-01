@@ -9,6 +9,10 @@ export default function NotificationBell() {
     const [isLoading, setIsLoading] = useState(false);
     const [isFetching, setIsFetching] = useState(false);
 
+    useEffect(() => {
+        setUnreadCount(Number(auth?.unreadNotificationsCount || 0));
+    }, [auth?.unreadNotificationsCount]);
+
     const fetchNotifications = async () => {
         try {
             setIsFetching(true);
@@ -25,8 +29,12 @@ export default function NotificationBell() {
             }
 
             const data = await response.json();
-            setNotifications(data.notifications || []);
-            setUnreadCount(data.unreadCount || 0);
+            const nextNotifications = Array.isArray(data?.notifications)
+                ? data.notifications
+                : (Array.isArray(data?.notifications?.data) ? data.notifications.data : []);
+
+            setNotifications(nextNotifications);
+            setUnreadCount(Number(data?.unreadCount ?? nextNotifications.length));
         } catch (error) {
             console.error('Failed to fetch notifications', error);
         } finally {

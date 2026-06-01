@@ -16,6 +16,8 @@ use App\Http\Controllers\AiController;
 use App\Http\Controllers\FavoriteController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\StripeWebhookController;
+use App\Http\Controllers\ChatController;
 
 /*
 |--------------------------------------------------------------------------
@@ -32,7 +34,7 @@ Route::get('/', function () {
             'redirect_target' => route('login', absolute: false),
         ]);
 
-        return redirect()->route('login');
+        return Inertia::render('Welcome');
     }
 
     $target = $user->redirectPath();
@@ -115,16 +117,20 @@ Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
     ->middleware('auth')
     ->name('logout');
 
+Route::post('/payments/webhook', [StripeWebhookController::class, 'handle'])
+    ->name('payments.webhook');
+
+Route::get('/check-in/{qrCode}', [ReservationController::class, 'qrCheckInGateway'])
+    ->middleware(['signed', 'throttle:qr-scan'])
+    ->name('reservations.qr-check-in');
+
 /*
 |--------------------------------------------------------------------------
-| SHARED AUTHENTICATED MARKETPLACE ROUTES
+| PUBLIC MARKETPLACE PROFILE
 |--------------------------------------------------------------------------
 */
-Route::middleware(['auth'])->group(function () {
-    Route::get('/barbers', [BookingController::class, 'index'])->name('booking.barbers');
-    Route::get('/book/{barber}', [BookingController::class, 'show'])->name('booking.select');
-    Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
-});
+Route::get('/barbers/{barberSlug}', [BookingController::class, 'publicProfile'])
+    ->name('barbers.public');
 
 /*
 |--------------------------------------------------------------------------
@@ -135,6 +141,14 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/api/notifications', [NotificationController::class, 'index'])->name('notifications.api');
     Route::put('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
     Route::put('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
+    Route::get('/chat/conversations', [ChatController::class, 'index'])->name('chat.conversations');
+    Route::get('/chat/{conversation}', [ChatController::class, 'show'])->name('chat.show');
+    Route::post('/chat/{conversation}/message', [ChatController::class, 'storeMessage'])
+        ->middleware('throttle:chat')
+        ->name('chat.message');
+    Route::post('/chat/{conversation}/typing', [ChatController::class, 'typing'])
+        ->middleware('throttle:chat')
+        ->name('chat.typing');
 });
 
 /*
@@ -143,9 +157,12 @@ Route::middleware(['auth'])->group(function () {
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth', 'role:client'])->group(function () {
+    Route::get('/barbers', [BookingController::class, 'index'])->name('booking.barbers');
+    Route::get('/book/{barber}', [BookingController::class, 'show'])->name('booking.select');
+    Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
 
     Route::post('/book', [BookingController::class, 'store'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:booking')
         ->name('booking.store');
 
     Route::get('/reservations', [ReservationController::class, 'index'])->name('reservations.index');
@@ -163,10 +180,22 @@ Route::middleware(['auth', 'role:client'])->group(function () {
         ->name('reviews.store');
 
     Route::match(['get', 'post'], '/checkout/{reservation}', [PaymentController::class, 'checkout'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:payments')
         ->name('payment.checkout');
 
     Route::get('/payment/success', [PaymentController::class, 'success'])->name('payment.success');
+    Route::post('/payments/intent', [PaymentController::class, 'createPaymentIntent'])
+        ->middleware('throttle:payments')
+        ->name('payments.intent');
+    Route::post('/payments/intent/verify', [PaymentController::class, 'verifyPaymentIntent'])
+        ->middleware('throttle:payments')
+        ->name('payments.intent.verify');
+    Route::post('/payments/local-card', [PaymentController::class, 'confirmLocalCard'])
+        ->middleware('throttle:payments')
+        ->name('payments.local-card');
+    Route::post('/payments/checkout', [PaymentController::class, 'createCheckoutSession'])
+        ->middleware('throttle:payments')
+        ->name('payments.checkout');
 
     Route::get('/payment/cancel', function () {
         return redirect()->route('dashboard')->with('error', 'Payment cancelled.');
@@ -179,11 +208,21 @@ Route::middleware(['auth', 'role:client'])->group(function () {
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth', 'role:client'])->get('/dashboard', function () {
+    $user = request()->user();
+
+    if (! $user) {
+        return redirect()->route('login');
+    }
+
     return Inertia::render('Dashboard', [
-        'upcomingReservations' => request()->user()
+        'upcomingReservations' => $user
             ->reservations()
             ->with('barber.user')
+            ->whereIn('status', ['pending', 'confirmed'])
             ->where('reservation_date', '>=', now()->toDateString())
+            ->orderBy('reservation_date')
+            ->orderBy('start_time')
+            ->limit(5)
             ->get(),
     ]);
 })->name('dashboard');
@@ -196,6 +235,7 @@ Route::middleware(['auth', 'role:client'])->get('/dashboard', function () {
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
     Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('admin.dashboard');
     Route::get('/analytics/summary', [AnalyticsController::class, 'summary'])->name('admin.analytics.summary');
+    Route::get('/analytics/pro', [AnalyticsController::class, 'pro'])->name('admin.analytics.pro');
     Route::get('/users', [AdminDashboardController::class, 'users'])->name('admin.users');
     Route::get('/barbers', [AdminDashboardController::class, 'barbers'])->name('admin.barbers');
     Route::get('/reservations', [AdminDashboardController::class, 'reservations'])->name('admin.reservations');
@@ -212,6 +252,13 @@ Route::middleware(['auth', 'role:barber'])->prefix('barber')->group(function () 
     Route::put('/schedule', [BarberDashboardController::class, 'updateSchedule'])->name('barber.schedule.update');
     Route::get('/reservations', [BarberDashboardController::class, 'reservations'])->name('barber.reservations');
     Route::get('/calendar', [BarberDashboardController::class, 'calendar'])->name('barber.calendar');
+    Route::get('/check-in/{qrCode}', [ReservationController::class, 'scanCheckIn'])
+        ->middleware('throttle:qr-scan')
+        ->name('barber.check-in.scan');
+    Route::put('/reservations/{reservation}/check-in', [ReservationController::class, 'checkIn'])
+        ->middleware('throttle:qr-scan')
+        ->name('barber.reservations.check-in');
+    Route::put('/reservations/{reservation}/no-show', [ReservationController::class, 'markNoShow'])->name('barber.reservations.no-show');
 
     Route::put('/reservations/{reservation}/confirm', [ReservationController::class, 'confirm'])
         ->name('barber.reservations.confirm');

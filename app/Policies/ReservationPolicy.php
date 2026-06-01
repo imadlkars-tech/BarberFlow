@@ -32,13 +32,13 @@ class ReservationPolicy
      */
     public function cancel(User $user, Reservation $reservation): bool
     {
-        // Admin can cancel any reservation
         if ($user->role === 'admin') {
             return true;
         }
 
-        // Only the owner can cancel
-        return $user->id === $reservation->user_id;
+        return $user->role === 'client'
+            && $user->id === $reservation->user_id
+            && in_array($reservation->status, ['pending', 'confirmed'], true);
     }
 
     /**

@@ -17,7 +17,10 @@ class NotificationController extends Controller
      */
     public function index()
     {
-        $notifications = $this->notifications->unreadForUser(Auth::id());
+        $userId = Auth::id();
+        abort_unless($userId, 401);
+
+        $notifications = $this->notifications->unreadForUser($userId);
 
         return response()->json([
             'notifications' => $notifications,
@@ -30,7 +33,10 @@ class NotificationController extends Controller
      */
     public function markAsRead(Notification $notification)
     {
-        if ($notification->user_id !== Auth::id()) {
+        $userId = Auth::id();
+        abort_unless($userId, 401);
+
+        if ($notification->user_id !== $userId) {
             abort(403);
         }
 
@@ -44,7 +50,10 @@ class NotificationController extends Controller
      */
     public function markAllAsRead()
     {
-        $this->notifications->markAllAsRead(Auth::id());
+        $userId = Auth::id();
+        abort_unless($userId, 401);
+
+        $this->notifications->markAllAsRead($userId);
 
         return back();
     }

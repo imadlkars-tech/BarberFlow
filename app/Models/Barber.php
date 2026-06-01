@@ -12,6 +12,11 @@ class Barber extends Model
 
     protected $guarded = [];
 
+    protected $casts = [
+        'portfolio_images' => 'array',
+        'specialties' => 'array',
+    ];
+
     public function user()
     {
         return $this->belongsTo(User::class)->withTrashed();
@@ -20,6 +25,11 @@ class Barber extends Model
     public function schedules()
     {
         return $this->hasMany(Schedule::class);
+    }
+
+    public function scheduleExceptions()
+    {
+        return $this->hasMany(ScheduleException::class);
     }
 
     public function reservations()
@@ -40,6 +50,11 @@ class Barber extends Model
     public function getAverageRatingAttribute()
     {
         return round((float) ($this->reviews_avg_rating ?? $this->reviews()->avg('rating') ?? 0), 1);
+    }
+
+    public function publicProfilePath(): string
+    {
+        return '/barbers/' . ($this->slug ?: $this->id);
     }
 
     public function barberShop()

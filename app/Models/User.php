@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\UserFactory;
+use App\Services\ActivityLogService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -113,6 +114,18 @@ class User extends Authenticatable
 
     protected static function booted()
     {
+        static::updated(function ($user) {
+            if ($user->wasChanged('role')) {
+                app(ActivityLogService::class)->record(
+                    'user.role_changed',
+                    $user,
+                    ['role' => $user->getOriginal('role')],
+                    ['role' => $user->role],
+                    auth()->id()
+                );
+            }
+        });
+
         static::deleting(function ($user) {
             $user->reservations()->delete();
             $user->reviews()->delete();

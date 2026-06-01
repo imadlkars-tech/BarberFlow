@@ -11,6 +11,7 @@ class FavoriteController extends Controller
     public function toggle(Request $request, Barber $barber)
     {
         $user = Auth::user();
+        abort_unless($user, 401);
         
         $user->favoriteBarbers()->toggle($barber->id);
 
@@ -20,6 +21,7 @@ class FavoriteController extends Controller
     public function index()
     {
         $user = Auth::user();
+        abort_unless($user, 401);
         
         $favorites = $user->favoriteBarbers()
             ->with('user', 'barberShop.location', 'reviews:id,barber_id,rating')

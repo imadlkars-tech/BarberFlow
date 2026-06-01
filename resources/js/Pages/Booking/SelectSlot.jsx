@@ -6,6 +6,14 @@ export default function SelectSlot({ barber, availableDates = [] }) {
     const [selectedDate, setSelectedDate] = useState(availableDates?.[0]?.date || null);
     const [selectedSlot, setSelectedSlot] = useState(null);
     const [isRevalidating, setIsRevalidating] = useState(false);
+    const selectedDateObj = availableDates.find(d => d.date === selectedDate);
+    const selectedDateSlots = selectedDateObj?.slots || [];
+    const selectedTimeSlots = selectedDateObj?.time_slots || selectedDateSlots.map((slot) => ({
+        time: slot,
+        available: true,
+        status: 'available',
+        label: 'Available',
+    }));
 
     const { data, setData, post, processing, errors } = useForm({
         barber_id: barber?.id || null,
@@ -15,17 +23,30 @@ export default function SelectSlot({ barber, availableDates = [] }) {
     });
 
     const handleSlotSelect = (slot) => {
-        setSelectedSlot(slot);
+        const slotValue = typeof slot === 'string' ? slot : slot?.time;
+
+        if (!slotValue || (typeof slot === 'object' && !slot.available)) {
+            return;
+        }
+
+        setSelectedSlot(slotValue);
         
-        const [hours, minutes] = slot.split(':');
-        const endDate = new Date();
-        endDate.setHours(parseInt(hours), parseInt(minutes) + 30);
-        const endTime = `${String(endDate.getHours()).padStart(2, '0')}:${String(endDate.getMinutes()).padStart(2, '0')}`;
+        const [hours, minutes] = slotValue.split(':').map(Number);
+        let endMinutes = minutes + 30;
+        let endHours = hours;
+        if (endMinutes >= 60) {
+            endMinutes -= 60;
+            endHours += 1;
+        }
+        if (endHours >= 24) {
+            endHours -= 24;
+        }
+        const endTime = `${String(endHours).padStart(2, '0')}:${String(endMinutes).padStart(2, '0')}`;
 
         setData({
             barber_id: barber?.id || null,
             reservation_date: selectedDate,
-            start_time: slot,
+            start_time: slotValue,
             end_time: endTime
         });
     };
@@ -40,7 +61,7 @@ export default function SelectSlot({ barber, availableDates = [] }) {
             onSuccess: (page) => {
                 const freshDates = page.props.availableDates || [];
                 const dateObj = freshDates.find(d => d.date === selectedDate);
-                const isStillAvailable = dateObj?.slots.includes(selectedSlot);
+                const isStillAvailable = dateObj?.slots?.includes(selectedSlot);
 
                 if (isStillAvailable) {
                     // Safe to submit!
@@ -118,44 +139,65 @@ export default function SelectSlot({ barber, availableDates = [] }) {
                                 {/* Date Selection */}
                                 <div className="mb-10">
                                     <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.2em] mb-6">1. Select Date</h3>
-                                    <div className="flex space-x-4 overflow-x-auto pb-4 scrollbar-hide">
-                                        {availableDates.map((dateObj) => (
-                                            <button
-                                                key={dateObj.date}
-                                                type="button"
-                                                onClick={() => { setSelectedDate(dateObj.date); setSelectedSlot(null); setData('reservation_date', dateObj.date); }}
-                                                className={`flex-shrink-0 w-24 py-6 rounded-[1.5rem] border-2 transition-all duration-300 transform active:scale-95 ${
-                                                    selectedDate === dateObj.date 
-                                                    ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white shadow-xl -translate-y-1' 
-                                                    : 'border-gray-100 dark:border-gray-700 text-gray-500 bg-white dark:bg-gray-800 hover:border-gray-300'
-                                                }`}
-                                            >
-                                                <div className={`text-[10px] font-black uppercase tracking-widest mb-1 ${selectedDate === dateObj.date ? 'text-white/70' : 'text-gray-400'}`}>
-                                                    {dateObj.label.split(',')[0]}
-                                                </div>
-                                                <div className="text-2xl font-black">{dateObj.label.split(',')[1].split(' ')[2]}</div>
-                                            </button>
-                                        ))}
-                                    </div>
+                                    {availableDates.length > 0 ? (
+                                        <div className="flex space-x-4 overflow-x-auto pb-4 scrollbar-hide">
+                                            {availableDates.map((dateObj) => {
+                                                const [, dateLabel = ''] = dateObj.label.split(',');
+                                                const dayNumber = dateLabel.trim().split(' ')[1] || '';
+
+                                                return (
+                                                    <button
+                                                        key={dateObj.date}
+                                                        type="button"
+                                                        onClick={() => { setSelectedDate(dateObj.date); setSelectedSlot(null); setData('reservation_date', dateObj.date); }}
+                                                        className={`flex-shrink-0 w-24 py-6 rounded-[1.5rem] border-2 transition-all duration-300 transform active:scale-95 ${
+                                                            selectedDate === dateObj.date 
+                                                            ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white shadow-xl -translate-y-1' 
+                                                            : 'border-gray-100 dark:border-gray-700 text-gray-500 bg-white dark:bg-gray-800 hover:border-gray-300'
+                                                        }`}
+                                                    >
+                                                        <div className={`text-[10px] font-black uppercase tracking-widest mb-1 ${selectedDate === dateObj.date ? 'text-white/70' : 'text-gray-400'}`}>
+                                                            {dateObj.label.split(',')[0]}
+                                                        </div>
+                                                        <div className="text-2xl font-black">{dayNumber}</div>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : (
+                                        <div className="rounded-2xl border border-amber-100 bg-amber-50 p-6 text-center dark:border-amber-900/30 dark:bg-amber-950/20">
+                                            <p className="text-sm font-black text-amber-800 dark:text-amber-300">This barber has no working schedule yet.</p>
+                                            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">Please choose another barber or ask the barber to update their schedule.</p>
+                                        </div>
+                                    )}
                                 </div>
 
                                  {/* Time Selection */}
                                 <div>
                                     <h3 className="text-xs font-black text-gray-400 uppercase tracking-[0.2em] mb-6">2. Select Time</h3>
-                                    {availableDates.find(d => d.date === selectedDate)?.slots?.length > 0 ? (
+                                    {selectedTimeSlots.length > 0 ? (
                                         <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
-                                            {availableDates.find(d => d.date === selectedDate)?.slots.map((slot) => (
+                                            {selectedTimeSlots.map((slot) => (
                                                 <button
-                                                    key={slot}
+                                                    key={slot.time}
                                                     type="button"
                                                     onClick={() => handleSlotSelect(slot)}
-                                                    className={`py-4 rounded-2xl border-2 transition-all duration-200 transform active:scale-95 text-sm font-black ${
-                                                        selectedSlot === slot 
+                                                    disabled={!slot.available}
+                                                    title={slot.label}
+                                                    className={`relative py-4 rounded-2xl border-2 transition-all duration-200 transform text-sm font-black ${
+                                                        selectedSlot === slot.time 
                                                         ? 'bg-gray-900 text-white border-gray-900 shadow-xl' 
-                                                        : 'bg-gray-50 dark:bg-gray-900/50 border-transparent text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+                                                        : slot.available
+                                                            ? 'bg-gray-50 dark:bg-gray-900/50 border-transparent text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 active:scale-95'
+                                                            : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900/60 text-red-500 dark:text-red-300 cursor-not-allowed opacity-80'
                                                     }`}
                                                 >
-                                                    {slot}
+                                                    <span>{slot.time}</span>
+                                                    {!slot.available && (
+                                                        <span className="mt-1 block text-[9px] font-black uppercase tracking-widest">
+                                                            {slot.status === 'past' ? 'Past' : 'Booked'}
+                                                        </span>
+                                                    )}
                                                 </button>
                                             ))}
                                         </div>

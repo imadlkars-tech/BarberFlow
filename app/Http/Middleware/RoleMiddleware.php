@@ -29,7 +29,7 @@ class RoleMiddleware
                 'redirect_target' => route('login', absolute: false),
             ]);
 
-            return redirect()->route('login');
+            return redirect()->guest(route('login'));
         }
 
         if (! $user->hasValidRole()) {

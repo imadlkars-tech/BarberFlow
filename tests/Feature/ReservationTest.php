@@ -8,11 +8,26 @@ use App\Models\User;
 use App\Models\Schedule;
 use App\Services\ReservationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class ReservationTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Carbon::setTestNow(Carbon::parse('2026-05-18 08:00:00'));
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
 
     public function test_cannot_book_conflicting_slot()
     {
@@ -277,6 +292,5 @@ class ReservationTest extends TestCase
         $response->assertStatus(403);
     }
 }
-
 
 

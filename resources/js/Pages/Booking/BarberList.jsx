@@ -2,11 +2,26 @@ import React, { useEffect, useState } from 'react';
 import ClientLayout from '../../Layouts/ClientLayout';
 import { Head, Link, router } from '@inertiajs/react';
 
+function googleDirectionsUrl(location) {
+    const hasCoordinates = location?.latitude && location?.longitude;
+    const destination = hasCoordinates
+        ? `${location.latitude},${location.longitude}`
+        : [location?.address, location?.city, location?.state].filter(Boolean).join(', ');
+
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+}
+
 export default function BarberList({ barbers, filters }) {
     const [search, setSearch] = useState(filters?.search || '');
     const [city, setCity] = useState(filters?.city || '');
     const [rating, setRating] = useState(filters?.rating || '');
     const [isLoading, setIsLoading] = useState(false);
+    const [locationError, setLocationError] = useState('');
+    const [isLocating, setIsLocating] = useState(false);
+    const [coords, setCoords] = useState({
+        latitude: filters?.latitude || '',
+        longitude: filters?.longitude || '',
+    });
     const barberData = barbers?.data || [];
 
     useEffect(() => {
@@ -33,15 +48,54 @@ export default function BarberList({ barbers, filters }) {
             ...(search.trim() ? { search: search.trim() } : {}),
             ...(city.trim() ? { city: city.trim() } : {}),
             ...(rating ? { rating } : {}),
+            ...(coords.latitude && coords.longitude ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
         };
 
         router.get('/barbers', params, { preserveState: true, preserveScroll: true });
+    };
+
+    const locateNearby = () => {
+        setLocationError('');
+
+        if (!navigator.geolocation) {
+            setLocationError('Location is not supported by this browser.');
+            return;
+        }
+
+        setIsLocating(true);
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const nextCoords = {
+                    latitude: Number(position.coords.latitude).toFixed(6),
+                    longitude: Number(position.coords.longitude).toFixed(6),
+                };
+
+                setCoords(nextCoords);
+                router.get('/barbers', {
+                    ...(search.trim() ? { search: search.trim() } : {}),
+                    ...(city.trim() ? { city: city.trim() } : {}),
+                    ...(rating ? { rating } : {}),
+                    ...nextCoords,
+                }, {
+                    preserveState: true,
+                    preserveScroll: true,
+                    onFinish: () => setIsLocating(false),
+                });
+            },
+            () => {
+                setIsLocating(false);
+                setLocationError('Allow location access to sort barbers near you.');
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+        );
     };
 
     const resetFilters = () => {
         setSearch('');
         setCity('');
         setRating('');
+        setCoords({ latitude: '', longitude: '' });
+        setLocationError('');
         router.get('/barbers', {}, { preserveScroll: true });
     };
 
@@ -59,7 +113,7 @@ export default function BarberList({ barbers, filters }) {
                     </p>
                 </div>
 
-                <form onSubmit={handleFilter} className="mb-12 bg-white dark:bg-gray-800 p-6 rounded-3xl shadow-lg border border-gray-100 dark:border-gray-700 flex flex-col md:flex-row gap-4">
+                <form onSubmit={handleFilter} className="mb-12 flex flex-col gap-4 rounded-lg border border-gray-100 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-800 md:flex-row">
                     <div className="flex-1">
                         <label className="sr-only" htmlFor="barber-search">Search</label>
                         <input
@@ -96,10 +150,27 @@ export default function BarberList({ barbers, filters }) {
                             <option value="4.5">4.5+ Stars</option>
                         </select>
                     </div>
-                    <button type="submit" className="bg-[var(--color-primary)] hover:bg-[#002030] text-white px-8 py-3 rounded-2xl font-black text-sm uppercase tracking-widest transition shadow-md">
+                    <button type="submit" className="min-h-11 rounded-lg bg-[var(--color-primary)] px-6 py-3 text-sm font-black uppercase tracking-widest text-white shadow-sm transition hover:bg-[#002030]">
                         Filter
                     </button>
+                    <button
+                        type="button"
+                        onClick={locateNearby}
+                        disabled={isLocating}
+                        className={`min-h-11 rounded-lg px-6 py-3 text-sm font-black uppercase tracking-widest shadow-sm transition ${
+                            coords.latitude && coords.longitude
+                                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                : 'bg-gray-900 text-white hover:bg-gray-800 disabled:bg-gray-300'
+                        }`}
+                    >
+                        {isLocating ? 'Locating...' : 'Near me'}
+                    </button>
                 </form>
+                {locationError && (
+                    <div className="-mt-8 mb-8 rounded-2xl border border-red-100 bg-red-50 px-5 py-3 text-xs font-bold text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
+                        {locationError}
+                    </div>
+                )}
 
                 <div className="grid grid-cols-1 gap-12 sm:grid-cols-2 lg:grid-cols-3">
                     {isLoading ? (
@@ -108,16 +179,26 @@ export default function BarberList({ barbers, filters }) {
                         barberData.map((barber) => {
                             const ratingValue = Number.parseFloat(barber.reviews_avg_rating || 0);
                             const cityName = barber?.barber_shop?.location?.city;
+                            const location = barber?.barber_shop?.location;
+                            const distance = Number.parseFloat(barber.distance_km);
+                            const workImage = barber?.portfolio_images?.[0] || barber?.user?.avatar_url;
 
                             return (
-                                <div key={barber.id} className="group relative bg-white dark:bg-gray-800 rounded-[2.5rem] shadow-xl overflow-hidden border border-gray-100 dark:border-gray-700 hover:shadow-2xl transition-all duration-500 transform hover:-translate-y-2">
+                                <div key={barber.id} className="group relative overflow-hidden rounded-lg border border-gray-100 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md dark:border-gray-700 dark:bg-gray-800">
                                     <div className="h-72 relative overflow-hidden">
                                         <img
-                                            src={barber?.user?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(barber?.user?.name || 'Barber')}&size=512&background=002030&color=fff`}
-                                            alt={barber?.user?.name || 'Barber'}
+                                            src={workImage || `https://ui-avatars.com/api/?name=${encodeURIComponent(barber?.user?.name || 'Barber')}&size=512&background=002030&color=fff`}
+                                            alt={`${barber?.user?.name || 'Barber'} finished haircut`}
                                             className="w-full h-full object-cover transition duration-700 group-hover:scale-110"
                                         />
                                         <div className="absolute inset-0 bg-gradient-to-t from-gray-900/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition duration-500"></div>
+                                        {barber?.user?.avatar_url && (
+                                            <img
+                                                src={barber.user.avatar_url}
+                                                alt={barber?.user?.name || 'Barber'}
+                                                className="absolute left-6 top-6 h-14 w-14 rounded-2xl border-2 border-white object-cover shadow-xl"
+                                            />
+                                        )}
 
                                         <button
                                             type="button"
@@ -153,23 +234,44 @@ export default function BarberList({ barbers, filters }) {
                                                 {cityName && (
                                                     <p className="mt-2 text-[10px] font-black text-gray-400 uppercase tracking-widest">{cityName}</p>
                                                 )}
+                                                {Number.isFinite(distance) && (
+                                                    <p className="mt-2 text-[10px] font-black text-emerald-600 uppercase tracking-widest">{distance.toFixed(1)} km away</p>
+                                                )}
                                             </div>
                                         </div>
                                         <p className="text-sm text-gray-500 font-medium leading-relaxed mb-10 line-clamp-2">
                                             {barber.bio || 'Expert in precision cuts, modern fades, and luxury beard grooming services.'}
                                         </p>
 
-                                        <div className="flex items-center justify-between pt-8 border-t border-gray-50 dark:border-gray-700">
+                                        <div className="flex flex-col gap-5 border-t border-gray-50 pt-8 dark:border-gray-700 sm:flex-row sm:items-center sm:justify-between">
                                             <div className="flex flex-col">
                                                 <span className="text-[10px] text-gray-400 uppercase font-black tracking-[0.2em]">Full Cut</span>
-                                                <span className="text-2xl font-black text-[var(--color-primary)] tracking-tight">$25.00</span>
+                                                <span className="text-2xl font-black text-[var(--color-primary)] tracking-tight">80 MAD</span>
                                             </div>
-                                            <Link
-                                                href={`/book/${barber.id}`}
-                                                className="bg-[var(--color-primary)] hover:bg-[#002030] text-white px-8 py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition shadow-xl transform active:scale-95"
-                                            >
-                                                Book Now
-                                            </Link>
+                                            <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
+                                                <Link
+                                                    href={barber.public_profile_url || `/barbers/${barber.slug || barber.id}`}
+                                                    className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg border border-gray-200 px-3 py-3 text-center text-[10px] font-black uppercase tracking-widest text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700 sm:flex-none"
+                                                >
+                                                    Profile
+                                                </Link>
+                                                <Link
+                                                    href={`/book/${barber.id}`}
+                                                    className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg bg-[var(--color-primary)] px-3 py-3 text-center text-[10px] font-black uppercase tracking-widest text-white shadow-sm transition hover:bg-[#002030] sm:flex-none"
+                                                >
+                                                    Book
+                                                </Link>
+                                                {location && (
+                                                    <a
+                                                        href={googleDirectionsUrl(location)}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg bg-emerald-600 px-3 py-3 text-center text-[10px] font-black uppercase tracking-widest text-white transition hover:bg-emerald-700 sm:flex-none"
+                                                    >
+                                                        Maps
+                                                    </a>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
