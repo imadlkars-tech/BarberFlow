@@ -71,6 +71,21 @@ class ChatFlowTest extends TestCase
     private function createConversation(): array
     {
         $client = User::factory()->create(['role' => 'client']);
+        
+        $proPlan = \App\Models\Plan::create([
+            'name' => 'Pro',
+            'slug' => 'pro',
+            'price' => 19.99,
+            'features' => ['chat_access' => true, 'max_bookings_month' => -1],
+        ]);
+        
+        \App\Models\Subscription::create([
+            'user_id' => $client->id,
+            'plan_id' => $proPlan->id,
+            'stripe_status' => 'active',
+            'ends_at' => null,
+        ]);
+
         $barberUser = User::factory()->create(['role' => 'barber']);
         $barber = Barber::create([
             'user_id' => $barberUser->id,

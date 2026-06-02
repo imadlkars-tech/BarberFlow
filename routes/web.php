@@ -18,6 +18,7 @@ use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\ChatController;
+use App\Http\Controllers\SubscriptionController;
 
 /*
 |--------------------------------------------------------------------------
@@ -120,6 +121,9 @@ Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
 Route::post('/payments/webhook', [StripeWebhookController::class, 'handle'])
     ->name('payments.webhook');
 
+Route::post('/subscriptions/webhook', [SubscriptionController::class, 'webhook'])
+    ->name('subscription.webhook');
+
 Route::get('/check-in/{qrCode}', [ReservationController::class, 'qrCheckInGateway'])
     ->middleware(['signed', 'throttle:qr-scan'])
     ->name('reservations.qr-check-in');
@@ -141,14 +145,25 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/api/notifications', [NotificationController::class, 'index'])->name('notifications.api');
     Route::put('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
     Route::put('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
-    Route::get('/chat/conversations', [ChatController::class, 'index'])->name('chat.conversations');
-    Route::get('/chat/{conversation}', [ChatController::class, 'show'])->name('chat.show');
+    Route::get('/chat/conversations', [ChatController::class, 'index'])
+        ->middleware('subscription:chat_access')
+        ->name('chat.conversations');
+    Route::get('/chat/{conversation}', [ChatController::class, 'show'])
+        ->middleware('subscription:chat_access')
+        ->name('chat.show');
     Route::post('/chat/{conversation}/message', [ChatController::class, 'storeMessage'])
-        ->middleware('throttle:chat')
+        ->middleware(['throttle:chat', 'subscription:chat_access'])
         ->name('chat.message');
     Route::post('/chat/{conversation}/typing', [ChatController::class, 'typing'])
         ->middleware('throttle:chat')
         ->name('chat.typing');
+
+    // Subscription routes
+    Route::get('/plans', [SubscriptionController::class, 'plans'])->name('subscription.plans');
+    Route::post('/subscribe', [SubscriptionController::class, 'subscribe'])->name('subscription.subscribe');
+    Route::get('/subscription/portal', [SubscriptionController::class, 'portal'])->name('subscription.portal');
+    Route::post('/subscription/cancel', [SubscriptionController::class, 'cancel'])->name('subscription.cancel');
+    Route::post('/subscription/resume', [SubscriptionController::class, 'resume'])->name('subscription.resume');
 });
 
 /*
@@ -162,7 +177,7 @@ Route::middleware(['auth', 'role:client'])->group(function () {
     Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
 
     Route::post('/book', [BookingController::class, 'store'])
-        ->middleware('throttle:booking')
+        ->middleware(['throttle:booking', 'subscription:booking'])
         ->name('booking.store');
 
     Route::get('/reservations', [ReservationController::class, 'index'])->name('reservations.index');
@@ -170,7 +185,9 @@ Route::middleware(['auth', 'role:client'])->group(function () {
     Route::put('/reservations/{reservation}/cancel', [ReservationController::class, 'cancel'])->name('reservations.cancel');
     Route::put('/reservations/{reservation}/reschedule', [ReservationController::class, 'reschedule'])->name('reservations.reschedule');
 
-    Route::post('/ai/suggest', [AiController::class, 'suggest'])->name('ai.suggest');
+    Route::post('/ai/suggest', [AiController::class, 'suggest'])
+        ->middleware('subscription:ai_recommendations')
+        ->name('ai.suggest');
 
     Route::get('/favorites', [FavoriteController::class, 'index'])->name('favorites.index');
     Route::post('/barbers/{barber}/favorite', [FavoriteController::class, 'toggle'])->name('favorites.toggle');

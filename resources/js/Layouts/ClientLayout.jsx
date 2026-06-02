@@ -13,6 +13,7 @@ export default function ClientLayout({ children }) {
         { name: 'Find a Barber', href: '/barbers' },
         { name: 'My Appointments', href: '/reservations' },
         { name: 'Favorites', href: '/favorites' },
+        { name: 'Plans', href: '/plans' },
     ];
 
     return (

@@ -51,6 +51,20 @@ class ClientAccessTest extends TestCase
     {
         $client = User::factory()->create(['role' => 'client']);
 
+        $premiumPlan = \App\Models\Plan::create([
+            'name' => 'Premium',
+            'slug' => 'premium',
+            'price' => 49.99,
+            'features' => ['ai_recommendations' => true, 'max_bookings_month' => -1],
+        ]);
+
+        \App\Models\Subscription::create([
+            'user_id' => $client->id,
+            'plan_id' => $premiumPlan->id,
+            'stripe_status' => 'active',
+            'ends_at' => null,
+        ]);
+
         $this->actingAs($client)
             ->postJson('/ai/suggest', ['preference' => 'clean fade'])
             ->assertOk()
@@ -67,6 +81,20 @@ class ClientAccessTest extends TestCase
     {
         $client = User::factory()->create(['role' => 'client']);
         $token = 'csrf-test-token';
+
+        $premiumPlan = \App\Models\Plan::create([
+            'name' => 'Premium',
+            'slug' => 'premium',
+            'price' => 49.99,
+            'features' => ['ai_recommendations' => true, 'max_bookings_month' => -1],
+        ]);
+
+        \App\Models\Subscription::create([
+            'user_id' => $client->id,
+            'plan_id' => $premiumPlan->id,
+            'stripe_status' => 'active',
+            'ends_at' => null,
+        ]);
 
         $this->withMiddleware()
             ->withSession(['_token' => $token])

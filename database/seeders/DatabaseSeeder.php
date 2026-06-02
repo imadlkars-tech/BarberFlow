@@ -19,6 +19,58 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // Seed subscription plans
+        \App\Models\Plan::updateOrCreate(
+            ['slug' => 'free'],
+            [
+                'name' => 'Free',
+                'price' => 0.00,
+                'billing_interval' => 'month',
+                'description' => 'Limited monthly bookings',
+                'features' => [
+                    'max_bookings_month' => 5,
+                    'chat_access' => false,
+                    'advanced_analytics' => false,
+                    'ai_recommendations' => false,
+                ],
+                'stripe_price_id' => 'price_free_placeholder',
+            ]
+        );
+
+        \App\Models\Plan::updateOrCreate(
+            ['slug' => 'pro'],
+            [
+                'name' => 'Pro',
+                'price' => 19.99,
+                'billing_interval' => 'month',
+                'description' => 'Unlimited bookings, Chat, and Advanced analytics',
+                'features' => [
+                    'max_bookings_month' => -1,
+                    'chat_access' => true,
+                    'advanced_analytics' => true,
+                    'ai_recommendations' => false,
+                ],
+                'stripe_price_id' => 'price_pro_placeholder',
+            ]
+        );
+
+        \App\Models\Plan::updateOrCreate(
+            ['slug' => 'premium'],
+            [
+                'name' => 'Premium',
+                'price' => 49.99,
+                'billing_interval' => 'month',
+                'description' => 'Everything in Pro + AI recommendations + priority support',
+                'features' => [
+                    'max_bookings_month' => -1,
+                    'chat_access' => true,
+                    'advanced_analytics' => true,
+                    'ai_recommendations' => true,
+                ],
+                'stripe_price_id' => 'price_premium_placeholder',
+            ]
+        );
+
         // 1. Create Admin
         User::updateOrCreate(
             ['email' => 'admin@barberflow.com'],

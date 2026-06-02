@@ -22,10 +22,12 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->validateCsrfTokens(except: [
             'payments/webhook',
+            'subscriptions/webhook',
         ]);
         
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleMiddleware::class,
+            'subscription' => \App\Http\Middleware\SubscriptionMiddleware::class,
         ]);
 
         $middleware->redirectTo(
