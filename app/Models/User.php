@@ -23,6 +23,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'email',
+        'phone_number',
         'avatar_url',
         'password',
         'role',
@@ -68,6 +69,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'locale' => 'string',
+            'notification_preferences' => 'array',
         ];
     }
 
@@ -112,6 +115,31 @@ class User extends Authenticatable
         return $this->hasMany(Payment::class);
     }
 
+    public function aiRecommendations()
+    {
+        return $this->hasMany(AiRecommendation::class);
+    }
+
+    public function customerSegment()
+    {
+        return $this->hasOne(CustomerSegment::class);
+    }
+
+    public function aiInteractions()
+    {
+        return $this->hasMany(AiInteraction::class);
+    }
+
+    public function subscriptions()
+    {
+        return $this->hasMany(Subscription::class);
+    }
+
+    public function loyaltyPoints()
+    {
+        return $this->hasOne(LoyaltyPoint::class);
+    }
+
     protected static function booted()
     {
         static::updated(function ($user) {
@@ -135,5 +163,17 @@ class User extends Authenticatable
                 $user->barber->delete();
             }
         });
+    }
+
+    public function wantsEmailReminders(): bool
+    {
+        $prefs = $this->notification_preferences ?? [];
+        return $prefs['email_reminders'] ?? true;
+    }
+
+    public function wantsSmsReminders(): bool
+    {
+        $prefs = $this->notification_preferences ?? [];
+        return $prefs['sms_reminders'] ?? false;
     }
 }

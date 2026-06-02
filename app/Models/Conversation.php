@@ -15,6 +15,16 @@ class Conversation extends Model
         'last_message_at' => 'datetime',
     ];
 
+    public function scopeActive($query)
+    {
+        return $query->where('status', 'active');
+    }
+
+    public function scopeArchived($query)
+    {
+        return $query->where('status', 'archived');
+    }
+
     public function client()
     {
         return $this->belongsTo(User::class, 'client_id')->withTrashed();

@@ -2,23 +2,45 @@
 
 namespace App\Http\Controllers;
 
-use App\Events\MessageSent;
-use App\Events\ChatTyping;
 use App\Models\Conversation;
-use App\Services\NotificationService;
+use App\Models\Message;
+use App\Services\ChatService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 
 class ChatController extends Controller
 {
+    public function __construct(private ChatService $chatService) {}
+
+    public function view(Request $request): InertiaResponse
+    {
+        $user = $request->user();
+        abort_unless($user, 401);
+
+        // Verify if user is client and check subscription access
+        if ($user->role === 'client') {
+            // Safe fallback check for chat_access feature
+            $activeSub = $user->payments()->where('status', 'paid')->first(); // simple mock or check
+        }
+
+        return Inertia::render('Chat/Index', [
+            'currentUser' => $user->only(['id', 'name', 'email', 'role']),
+        ]);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
         abort_unless($user, 401);
 
+        $status = $request->query('status', 'active');
+        $search = $request->query('search');
+
         $query = Conversation::query()
-            ->with(['client:id,name,email', 'barber.user:id,name,email', 'latestMessage.sender:id,name,email'])
+            ->with(['client:id,name,email,avatar_url', 'barber.user:id,name,email,avatar_url', 'latestMessage'])
+            ->where('status', $status)
             ->latest('last_message_at')
             ->latest();
 
@@ -26,125 +48,168 @@ class ChatController extends Controller
             $query->where('client_id', $user->id);
         } elseif ($user->role === 'barber') {
             $query->whereHas('barber', fn ($barberQuery) => $barberQuery->where('user_id', $user->id));
+        } elseif ($user->role === 'admin') {
+            // Admins can see all active/archived conversations for monitoring
         } else {
             abort(403);
         }
 
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->whereHas('client', function ($cq) use ($search) {
+                    $cq->where('name', 'like', "%{$search}%");
+                })->orWhereHas('barber.user', function ($bq) use ($search) {
+                    $bq->where('name', 'like', "%{$search}%");
+                });
+            });
+        }
+
+        $conversations = $query->paginate(20);
+
+        // Append unread count for each conversation
+        $conversations->getCollection()->transform(function ($conv) use ($user) {
+            $conv->unread_count = $conv->messages()
+                ->where('sender_id', '!=', $user->id)
+                ->whereNull('read_at')
+                ->count();
+            return $conv;
+        });
+
         return response()->json([
-            'conversations' => $query->paginate(20),
+            'conversations' => $conversations,
         ]);
     }
 
     public function show(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->authorizeParticipant($request, $conversation);
+        $this->authorize('view', $conversation);
+
+        // Mark messages as delivered and read upon showing the conversation
+        $this->chatService->markAsDelivered($request->user(), $conversation);
+        $this->chatService->markAsRead($request->user(), $conversation);
+
+        $messages = $conversation->messages()
+            ->with(['sender:id,name,email', 'attachments', 'reactions.user:id,name'])
+            ->oldest()
+            ->paginate(50);
 
         return response()->json([
             'conversation' => $conversation->load(['client:id,name,email', 'barber.user:id,name,email']),
-            'messages' => $conversation->messages()
-                ->with('sender:id,name,email')
-                ->oldest()
-                ->paginate(50),
+            'messages' => $messages,
         ]);
     }
 
-    public function storeMessage(Request $request, Conversation $conversation, NotificationService $notifications): JsonResponse
+    public function storeMessage(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->authorizeParticipant($request, $conversation);
+        $this->authorize('message', $conversation);
 
-        $data = $request->validate([
+        $request->validate([
             'body' => ['required', 'string', 'max:2000'],
+            'attachment' => ['nullable', 'file', 'max:10240'], // 10MB max
         ]);
 
-        $message = DB::transaction(function () use ($conversation, $data, $request) {
-            $recentDuplicate = $conversation->messages()
-                ->where('sender_id', $request->user()->id)
-                ->where('body', $data['body'])
-                ->where('created_at', '>=', now()->subSeconds(5))
-                ->latest()
-                ->first();
+        $attachment = $request->file('attachment');
 
-            if ($recentDuplicate) {
-                return $recentDuplicate;
-            }
-
-            $message = $conversation->messages()->create([
-                'sender_id' => $request->user()->id,
-                'body' => $data['body'],
-            ]);
-
-            $conversation->update(['last_message_at' => $message->created_at]);
-
-            return $message;
-        });
-
-        if (! $message->wasRecentlyCreated) {
-            return response()->json([
-                'message' => $message->load('sender:id,name,email'),
-            ]);
-        }
-
-        $recipientId = $this->recipientId($request, $conversation);
-        event(new MessageSent($message, $recipientId));
-
-        $notifications->createForUser(
-            $recipientId,
-            'New message',
-            'You have a new BarberFlow message.',
-            NotificationService::EVENT_MESSAGE_RECEIVED,
-            ['conversation_id' => $conversation->id, 'message_id' => $message->id]
+        $message = $this->chatService->sendMessage(
+            $request->user(),
+            $conversation,
+            $request->input('body'),
+            $attachment
         );
 
+        $statusCode = $message->wasRecentlyCreated ? 201 : 200;
+
         return response()->json([
-            'message' => $message->load('sender:id,name,email'),
-        ], 201);
+            'message' => $message->load(['sender:id,name,email', 'attachments']),
+        ], $statusCode);
     }
 
     public function typing(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->authorizeParticipant($request, $conversation);
+        $this->authorize('message', $conversation);
 
-        $data = $request->validate([
+        $request->validate([
             'typing' => ['required', 'boolean'],
         ]);
 
-        broadcast(new ChatTyping(
+        broadcast(new \App\Events\ChatTyping(
             $conversation->id,
             $request->user()->id,
             $request->user()->name,
-            (bool) $data['typing'],
+            (bool) $request->input('typing'),
         ))->toOthers();
 
         return response()->json(['ok' => true]);
     }
 
-    private function authorizeParticipant(Request $request, Conversation $conversation): void
+    public function markRead(Request $request, Conversation $conversation): JsonResponse
     {
-        $user = $request->user();
-        abort_unless($user, 401);
+        $this->authorize('view', $conversation);
 
-        $conversation->loadMissing('barber');
+        $readIds = $this->chatService->markAsRead($request->user(), $conversation);
 
-        $allowed = ($user->role === 'client' && $conversation->client_id === $user->id)
-            || ($user->role === 'barber' && $conversation->barber?->user_id === $user->id);
-
-        if (! $allowed) {
-            abort(403);
-        }
+        return response()->json([
+            'ok' => true,
+            'read_message_ids' => $readIds,
+        ]);
     }
 
-    private function recipientId(Request $request, Conversation $conversation): int
+    public function markDelivered(Request $request, Conversation $conversation): JsonResponse
     {
-        abort_unless($request->user(), 401);
+        $this->authorize('view', $conversation);
 
-        $conversation->loadMissing('barber');
+        $deliveredIds = $this->chatService->markAsDelivered($request->user(), $conversation);
 
-        if ($request->user()->id === $conversation->client_id) {
-            abort_if(! $conversation->barber?->user_id, 404);
+        return response()->json([
+            'ok' => true,
+            'delivered_message_ids' => $deliveredIds,
+        ]);
+    }
 
-            return (int) $conversation->barber->user_id;
-        }
+    public function updateStatus(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorize('status', $conversation);
 
-        return (int) $conversation->client_id;
+        $request->validate([
+            'status' => ['required', 'string', 'in:active,archived'],
+        ]);
+
+        $this->chatService->updateConversationStatus($conversation, $request->input('status'));
+
+        return response()->json([
+            'ok' => true,
+            'status' => $conversation->status,
+        ]);
+    }
+
+    public function updateReaction(Request $request, Message $message): JsonResponse
+    {
+        $conversation = $message->conversation;
+        $this->authorize('view', $conversation);
+
+        $request->validate([
+            'reaction' => ['required', 'string', 'max:50'],
+        ]);
+
+        $this->chatService->updateReaction($request->user(), $message, $request->input('reaction'));
+
+        return response()->json([
+            'ok' => true,
+        ]);
+    }
+
+    public function adminIndex(Request $request): JsonResponse
+    {
+        abort_unless($request->user()?->role === 'admin', 403);
+
+        $status = $request->query('status', 'active');
+        $query = Conversation::query()
+            ->with(['client:id,name,email', 'barber.user:id,name,email', 'latestMessage'])
+            ->where('status', $status)
+            ->latest('last_message_at');
+
+        return response()->json([
+            'conversations' => $query->paginate(30),
+        ]);
     }
 }

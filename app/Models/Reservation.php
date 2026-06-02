@@ -63,11 +63,31 @@ class Reservation extends Model
         return $this->hasMany(Review::class);
     }
 
+    public function reminders()
+    {
+        return $this->hasMany(ReservationReminder::class);
+    }
+
+    public function smsDeliveries()
+    {
+        return $this->hasMany(SmsDelivery::class);
+    }
+
     protected static function booted()
     {
         static::creating(function ($reservation) {
             if (! $reservation->qr_code) {
                 $reservation->qr_code = Str::random(48);
+            }
+        });
+
+        static::updated(function ($reservation) {
+            if ($reservation->wasChanged('status')) {
+                if ($reservation->status === 'cancelled') {
+                    \App\Events\ReservationCancelled::dispatch($reservation);
+                } elseif ($reservation->status === 'confirmed') {
+                    \App\Events\ReservationConfirmed::dispatch($reservation);
+                }
             }
         });
 

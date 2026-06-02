@@ -19,6 +19,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\LoyaltyController;
 
 /*
 |--------------------------------------------------------------------------
@@ -145,6 +146,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/api/notifications', [NotificationController::class, 'index'])->name('notifications.api');
     Route::put('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
     Route::put('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
+    Route::get('/chat', [ChatController::class, 'view'])
+        ->name('chat.view');
     Route::get('/chat/conversations', [ChatController::class, 'index'])
         ->middleware('subscription:chat_access')
         ->name('chat.conversations');
@@ -157,6 +160,14 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/chat/{conversation}/typing', [ChatController::class, 'typing'])
         ->middleware('throttle:chat')
         ->name('chat.typing');
+    Route::post('/chat/{conversation}/read', [ChatController::class, 'markRead'])
+        ->name('chat.read');
+    Route::post('/chat/{conversation}/delivered', [ChatController::class, 'markDelivered'])
+        ->name('chat.delivered');
+    Route::put('/chat/{conversation}/status', [ChatController::class, 'updateStatus'])
+        ->name('chat.status');
+    Route::post('/chat/message/{message}/reaction', [ChatController::class, 'updateReaction'])
+        ->name('chat.reaction');
 
     // Subscription routes
     Route::get('/plans', [SubscriptionController::class, 'plans'])->name('subscription.plans');
@@ -185,9 +196,21 @@ Route::middleware(['auth', 'role:client'])->group(function () {
     Route::put('/reservations/{reservation}/cancel', [ReservationController::class, 'cancel'])->name('reservations.cancel');
     Route::put('/reservations/{reservation}/reschedule', [ReservationController::class, 'reschedule'])->name('reservations.reschedule');
 
+    Route::get('/ai/recommendations', [AiController::class, 'recommendations'])
+        ->middleware('subscription:ai_recommendations')
+        ->name('ai.recommendations');
+
     Route::post('/ai/suggest', [AiController::class, 'suggest'])
         ->middleware('subscription:ai_recommendations')
         ->name('ai.suggest');
+
+    Route::post('/ai/chat', [AiController::class, 'chat'])
+        ->middleware('subscription:ai_recommendations')
+        ->name('ai.chat');
+
+    Route::get('/ai/slots', [AiController::class, 'slots'])
+        ->middleware('subscription:ai_recommendations')
+        ->name('ai.slots');
 
     Route::get('/favorites', [FavoriteController::class, 'index'])->name('favorites.index');
     Route::post('/barbers/{barber}/favorite', [FavoriteController::class, 'toggle'])->name('favorites.toggle');
@@ -217,6 +240,14 @@ Route::middleware(['auth', 'role:client'])->group(function () {
     Route::get('/payment/cancel', function () {
         return redirect()->route('dashboard')->with('error', 'Payment cancelled.');
     })->name('payment.cancel');
+
+    // ── Loyalty (client) ──────────────────────────────────────────────────
+    Route::get('/loyalty', [LoyaltyController::class, 'dashboard'])->name('loyalty.dashboard');
+    Route::get('/loyalty/history', [LoyaltyController::class, 'history'])->name('loyalty.history');
+    Route::post('/loyalty/redeem', [LoyaltyController::class, 'redeem'])->name('loyalty.redeem');
+
+    // ── Preferences ───────────────────────────────────────────────────────
+    Route::put('/profile/preferences', [\App\Http\Controllers\NotificationPreferencesController::class, 'update'])->name('profile.preferences.update');
 });
 
 /*
@@ -256,6 +287,18 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
     Route::get('/users', [AdminDashboardController::class, 'users'])->name('admin.users');
     Route::get('/barbers', [AdminDashboardController::class, 'barbers'])->name('admin.barbers');
     Route::get('/reservations', [AdminDashboardController::class, 'reservations'])->name('admin.reservations');
+    Route::get('/chat/monitoring', [AdminDashboardController::class, 'chatMonitoring'])->name('admin.chat.monitoring');
+    Route::get('/chat/conversations', [ChatController::class, 'adminIndex'])->name('admin.chat.conversations');
+
+    // ── Loyalty (admin) ───────────────────────────────────────────────────
+    Route::get('/loyalty', [LoyaltyController::class, 'adminIndex'])->name('admin.loyalty.index');
+    Route::post('/loyalty/adjust', [LoyaltyController::class, 'adminAdjust'])->name('admin.loyalty.adjust');
+    Route::get('/loyalty/analytics', [LoyaltyController::class, 'analytics'])->name('admin.loyalty.analytics');
+
+    // ── AI/Analytics (admin) ──────────────────────────────────────────────
+    Route::get('/ai/analytics', [AdminDashboardController::class, 'aiAnalytics'])->name('admin.ai.analytics');
+    Route::get('/ai/segments', [AdminDashboardController::class, 'customerSegments'])->name('admin.ai.segments');
+    Route::post('/ai/generate', [AdminDashboardController::class, 'triggerJobs'])->name('admin.ai.generate');
 });
 
 /*

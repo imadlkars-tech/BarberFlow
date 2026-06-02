@@ -47,6 +47,8 @@ export default function AdminDashboard({ stats }) {
                                         <th className="px-10 py-5">Barber</th>
                                         <th className="px-10 py-5">Amount</th>
                                         <th className="px-10 py-5">Status</th>
+                                        <th className="px-10 py-5">Reminders</th>
+                                        <th className="px-10 py-5">SMS</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -70,11 +72,35 @@ export default function AdminDashboard({ stats }) {
                                                     {res.status}
                                                 </span>
                                             </td>
+                                            <td className="px-10 py-6 flex flex-col gap-1">
+                                                {res.reminders?.length > 0 ? res.reminders.map(rem => (
+                                                    <span key={rem.id} className={`w-max px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide ${
+                                                        rem.status === 'sent' ? 'bg-blue-100 text-blue-700' :
+                                                        rem.status === 'failed' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'
+                                                    }`}>
+                                                        {rem.type}: {rem.status}
+                                                    </span>
+                                                )) : (
+                                                    <span className="text-[10px] text-gray-400 font-medium">None</span>
+                                                )}
+                                            </td>
+                                            <td className="px-10 py-6">
+                                                {res.sms_deliveries?.length > 0 ? res.sms_deliveries.map(sms => (
+                                                    <span key={sms.id} className={`w-max px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide ${
+                                                        sms.status === 'sent' ? 'bg-indigo-100 text-indigo-700' :
+                                                        sms.status === 'failed' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'
+                                                    }`}>
+                                                        {sms.status}
+                                                    </span>
+                                                )) : (
+                                                    <span className="text-[10px] text-gray-400 font-medium">None</span>
+                                                )}
+                                            </td>
                                         </tr>
                                     ))}
                                     {(!stats?.latestReservations || stats.latestReservations.length === 0) && (
                                         <tr>
-                                            <td colSpan="4" className="px-10 py-12 text-center text-gray-400 font-black uppercase text-xs tracking-widest">No recent reservations found.</td>
+                                            <td colSpan="6" className="px-10 py-12 text-center text-gray-400 font-black uppercase text-xs tracking-widest">No recent reservations found.</td>
                                         </tr>
                                     )}
                                 </tbody>

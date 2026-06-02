@@ -35,6 +35,8 @@ class Phase1CriticalFixesTest extends TestCase
      */
     public function test_auto_complete_command_completes_past_confirmed_reservations()
     {
+        \Illuminate\Support\Facades\Notification::fake();
+
         $client = User::factory()->create(['role' => 'client']);
         $barberUser = User::factory()->create(['role' => 'barber']);
         $barber = Barber::create(['user_id' => $barberUser->id, 'bio' => 'Test', 'experience_years' => 5]);

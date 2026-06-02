@@ -32,6 +32,9 @@ export default function Dashboard({ upcomingReservations = [] }) {
     const [aiError, setAiError] = useState('');
     const [isAiLoading, setIsAiLoading] = useState(false);
     const [cancellingId, setCancellingId] = useState(null);
+    const [emailReminders, setEmailReminders] = useState(user?.notification_preferences?.email_reminders ?? true);
+    const [smsReminders, setSmsReminders] = useState(user?.notification_preferences?.sms_reminders ?? false);
+    const [phoneNumber, setPhoneNumber] = useState(user?.phone_number || '');
     const aiService = aiSuggestion?.suggestion;
     const nextReservation = upcomingReservations?.[0];
 
@@ -64,6 +67,30 @@ export default function Dashboard({ upcomingReservations = [] }) {
         } finally {
             setIsAiLoading(false);
         }
+    };
+
+    const handleToggleReminders = () => {
+        const newValue = !emailReminders;
+        setEmailReminders(newValue);
+        router.put('/profile/preferences', { email_reminders: newValue, sms_reminders: smsReminders, phone_number: phoneNumber }, {
+            preserveScroll: true,
+        });
+    };
+
+    const handleToggleSms = () => {
+        const newValue = !smsReminders;
+        setSmsReminders(newValue);
+        router.put('/profile/preferences', { email_reminders: emailReminders, sms_reminders: newValue, phone_number: phoneNumber }, {
+            preserveScroll: true,
+        });
+    };
+
+    const handlePhoneChange = (e) => {
+        const newPhone = e.target.value;
+        setPhoneNumber(newPhone);
+        router.put('/profile/preferences', { email_reminders: emailReminders, sms_reminders: smsReminders, phone_number: newPhone }, {
+            preserveScroll: true,
+        });
     };
 
     return (
@@ -233,6 +260,55 @@ export default function Dashboard({ upcomingReservations = [] }) {
                             </div>
                         )}
                     </aside>
+                </section>
+
+                <section className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+                    <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900 sm:p-8">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                            <div>
+                                <div className="flex items-center justify-between mb-6">
+                                    <div>
+                                        <h3 className="text-lg font-black tracking-tight text-gray-900 dark:text-white">Email Reminders</h3>
+                                        <p className="mt-1 text-sm font-medium text-gray-500">Receive an email 24 hours and 1 hour before your appointments.</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={handleToggleReminders}
+                                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-2 ${emailReminders ? 'bg-[var(--color-primary)]' : 'bg-gray-200 dark:bg-gray-700'}`}
+                                    >
+                                        <span aria-hidden="true" className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${emailReminders ? 'translate-x-5' : 'translate-x-0'}`} />
+                                    </button>
+                                </div>
+                                
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <h3 className="text-lg font-black tracking-tight text-gray-900 dark:text-white">SMS Reminders</h3>
+                                        <p className="mt-1 text-sm font-medium text-gray-500">Receive text notifications for confirmations and upcoming visits.</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={handleToggleSms}
+                                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-2 ${smsReminders ? 'bg-[var(--color-primary)]' : 'bg-gray-200 dark:bg-gray-700'}`}
+                                    >
+                                        <span aria-hidden="true" className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${smsReminders ? 'translate-x-5' : 'translate-x-0'}`} />
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div className="md:border-l md:border-gray-100 dark:md:border-gray-800 md:pl-8">
+                                <h3 className="text-lg font-black tracking-tight text-gray-900 dark:text-white mb-4">Contact Phone</h3>
+                                <p className="text-sm font-medium text-gray-500 mb-4">Required if you enable SMS reminders. Format: +1234567890</p>
+                                <input 
+                                    type="tel"
+                                    value={phoneNumber}
+                                    onBlur={handlePhoneChange}
+                                    onChange={(e) => setPhoneNumber(e.target.value)}
+                                    placeholder="+1234567890"
+                                    className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm font-bold text-gray-900 focus:border-[var(--color-primary)] focus:ring-[var(--color-primary)] dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                                />
+                            </div>
+                        </div>
+                    </div>
                 </section>
             </div>
         </ClientLayout>

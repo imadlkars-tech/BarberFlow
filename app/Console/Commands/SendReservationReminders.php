@@ -2,10 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Services\ReminderService;
 use Illuminate\Console\Command;
-use App\Models\Reservation;
-use App\Notifications\ReservationReminder;
-use Carbon\Carbon;
 
 class SendReservationReminders extends Command
 {
@@ -14,34 +12,26 @@ class SendReservationReminders extends Command
      *
      * @var string
      */
-    protected $signature = 'reservations:send-reminders';
+    protected $signature = 'reservations:remind';
 
     /**
      * The console command description.
      *
      * @var string
      */
-    protected $description = 'Send reminders for reservations occurring tomorrow';
+    protected $description = 'Send email reminders for upcoming confirmed reservations (24h and 1h prior)';
 
     /**
      * Execute the console command.
      */
-    public function handle()
+    public function handle(ReminderService $reminderService)
     {
-        $tomorrow = Carbon::tomorrow()->toDateString();
+        $this->info('Checking for upcoming reservations...');
         
-        $reservations = Reservation::where('reservation_date', $tomorrow)
-            ->where('status', 'confirmed')
-            ->with('user')
-            ->get();
-
-        $this->info("Found {$reservations->count()} reservations for tomorrow.");
-
-        foreach ($reservations as $reservation) {
-            $reservation->user->notify(new ReservationReminder($reservation));
-            $this->info("Reminder sent to: {$reservation->user->email}");
-        }
-
+        $count = $reminderService->dispatchDueReminders();
+        
+        $this->info("Dispatched {$count} reminder(s).");
+        
         return 0;
     }
 }
