@@ -3,7 +3,11 @@
 namespace App\Services;
 
 use App\Events\NotificationCreated;
+use App\Models\Conversation;
 use App\Models\Notification;
+use App\Models\Payment;
+use App\Models\Reservation;
+use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -26,11 +30,17 @@ class NotificationService
         bool $deduplicate = false
     ): Notification
     {
+        $hasOrganizationColumn = Schema::hasColumn('notifications', 'organization_id');
+        $organizationId = $hasOrganizationColumn
+            ? $this->resolveOrganizationId($userId, $data)
+            : null;
+
         if ($deduplicate) {
             $existing = Notification::query()
                 ->where('user_id', $userId)
                 ->where('title', $title)
                 ->where('message', $message)
+                ->when($organizationId, fn ($query) => $query->where('organization_id', $organizationId))
                 ->where('created_at', '>=', now()->subMinutes(10))
                 ->latest()
                 ->first();
@@ -53,6 +63,10 @@ class NotificationService
             'is_read' => false,
         ];
 
+        if ($organizationId) {
+            $payload['organization_id'] = $organizationId;
+        }
+
         if (Schema::hasColumn('notifications', 'type')) {
             $payload['type'] = $type;
         }
@@ -72,6 +86,45 @@ class NotificationService
         event(new NotificationCreated($notification));
 
         return $notification;
+    }
+
+    private function resolveOrganizationId(int $userId, array $data): ?int
+    {
+        if (app()->has('org_id')) {
+            return (int) app('org_id');
+        }
+
+        if ($organizationId = $this->organizationIdFromData(Reservation::class, $data['reservation_id'] ?? null)) {
+            return $organizationId;
+        }
+
+        if ($organizationId = $this->organizationIdFromData(Payment::class, $data['payment_id'] ?? null)) {
+            return $organizationId;
+        }
+
+        if ($organizationId = $this->organizationIdFromData(Conversation::class, $data['conversation_id'] ?? null)) {
+            return $organizationId;
+        }
+
+        return User::query()
+            ->find($userId)
+            ?->organizations()
+            ->where('organizations.is_active', true)
+            ->orderBy('organizations.id')
+            ->value('organizations.id');
+    }
+
+    private function organizationIdFromData(string $modelClass, mixed $id): ?int
+    {
+        if (! is_numeric($id)) {
+            return null;
+        }
+
+        $organizationId = $modelClass::acrossOrganizations()
+            ->whereKey((int) $id)
+            ->value('organization_id');
+
+        return $organizationId ? (int) $organizationId : null;
     }
 
     public function unreadForUser(int $userId): Collection

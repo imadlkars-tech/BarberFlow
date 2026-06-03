@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Hairstyle extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -28,3 +29,4 @@ class Hairstyle extends Model
             ->withTimestamps();
     }
 }
+

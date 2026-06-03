@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class LoyaltyPoint extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -108,3 +109,4 @@ class LoyaltyPoint extends Model
         return min(100.0, round((($this->total_earned - $start) / $range) * 100, 1));
     }
 }
+

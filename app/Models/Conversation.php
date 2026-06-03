@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Conversation extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -45,3 +46,4 @@ class Conversation extends Model
         return $this->hasOne(Message::class)->latestOfMany();
     }
 }
+

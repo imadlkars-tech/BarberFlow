@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Subscription extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -51,3 +52,4 @@ class Subscription extends Model
         return true;
     }
 }
+

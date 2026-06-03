@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Barber extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory, SoftDeletes;
 
     protected $guarded = [];
@@ -76,3 +77,4 @@ class Barber extends Model
 
     protected $appends = ['average_rating'];
 }
+

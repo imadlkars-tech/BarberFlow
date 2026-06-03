@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Schedule extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -34,3 +35,4 @@ class Schedule extends Model
         return $this->belongsTo(Barber::class);
     }
 }
+

@@ -127,6 +127,9 @@ class AIRecommendationService
             ->join('reservations', 'reservation_service.reservation_id', '=', 'reservations.id')
             ->join('services', 'reservation_service.service_id', '=', 'services.id')
             ->where('reservations.user_id', $user->id)
+            ->when($this->currentOrgId(), fn ($query, $orgId) => $query
+                ->where('reservations.organization_id', $orgId)
+                ->where('services.organization_id', $orgId))
             ->select('services.id', 'services.name', 'services.price', DB::raw('count(*) as cnt'))
             ->groupBy('services.id', 'services.name', 'services.price')
             ->orderByDesc('cnt')
@@ -137,6 +140,8 @@ class AIRecommendationService
         if ($userServiceCounts->isEmpty()) {
             $userServiceCounts = DB::table('reservation_service')
                 ->join('services', 'reservation_service.service_id', '=', 'services.id')
+                ->when($this->currentOrgId(), fn ($query, $orgId) => $query
+                    ->where('services.organization_id', $orgId))
                 ->select('services.id', 'services.name', 'services.price', DB::raw('count(*) as cnt'))
                 ->groupBy('services.id', 'services.name', 'services.price')
                 ->orderByDesc('cnt')
@@ -192,5 +197,10 @@ class AIRecommendationService
         }
 
         return collect($slots);
+    }
+
+    private function currentOrgId(): ?int
+    {
+        return app()->has('org_id') ? (int) app('org_id') : null;
     }
 }

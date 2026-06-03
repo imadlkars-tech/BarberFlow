@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Review extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -30,3 +31,4 @@ class Review extends Model
         return $this->belongsTo(Reservation::class)->withTrashed();
     }
 }
+

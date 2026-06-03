@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Notification extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -21,3 +22,4 @@ class Notification extends Model
         return $this->belongsTo(User::class)->withTrashed();
     }
 }
+

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class LoyaltyRedemption extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -40,3 +41,4 @@ class LoyaltyRedemption extends Model
         return $query->where('status', 'pending');
     }
 }
+

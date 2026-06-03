@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class SmsDelivery extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $fillable = [
@@ -37,3 +38,4 @@ class SmsDelivery extends Model
         return $this->belongsTo(Reservation::class);
     }
 }
+

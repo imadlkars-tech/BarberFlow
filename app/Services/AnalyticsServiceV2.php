@@ -12,7 +12,7 @@ class AnalyticsServiceV2
 {
     public function dashboard(): array
     {
-        return Cache::remember('analytics:pro:v2', now()->addMinutes(10), function () {
+        return Cache::remember($this->cacheKey('analytics:pro:v2'), now()->addMinutes(10), function () {
             return [
                 'revenue' => [
                     'last_7_days' => $this->revenueSince(now()->subDays(7)),
@@ -54,5 +54,15 @@ class AnalyticsServiceV2
             ->whereIn('status', ['completed', 'paid'])
             ->where('created_at', '>=', $date)
             ->sum('amount');
+    }
+
+    private function currentOrgId(): ?int
+    {
+        return app()->has('org_id') ? (int) app('org_id') : null;
+    }
+
+    private function cacheKey(string $key): string
+    {
+        return $key . ':org:' . ($this->currentOrgId() ?? 'none');
     }
 }

@@ -10,8 +10,10 @@ class ServiceController extends Controller
 {
     public function index()
     {
+        $cacheKey = 'services:index:org:' . (app()->has('org_id') ? app('org_id') : 'none');
+
         return Inertia::render('Client/Services', [
-            'services' => Cache::remember('services:index', now()->addMinutes(30), fn () => Service::query()
+            'services' => Cache::remember($cacheKey, now()->addMinutes(30), fn () => Service::query()
                 ->get()),
         ]);
     }

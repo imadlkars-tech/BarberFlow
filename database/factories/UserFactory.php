@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -16,6 +17,27 @@ class UserFactory extends Factory
      * The current password being used by the factory.
      */
     protected static ?string $password;
+
+    public function configure(): static
+    {
+        return $this->afterCreating(function (User $user): void {
+            if (! app()->runningUnitTests() || $user->organizations()->exists()) {
+                return;
+            }
+
+            $organization = Organization::firstOrCreate(
+                ['slug' => 'testing-organization'],
+                [
+                    'name' => 'Testing Organization',
+                    'is_active' => true,
+                ]
+            );
+
+            $user->organizations()->attach($organization->id, [
+                'role' => $user->role === 'admin' ? 'owner' : $user->role,
+            ]);
+        });
+    }
 
     /**
      * Define the model's default state.
@@ -42,5 +64,12 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
         ]);
+    }
+
+    public function withoutOrganization(): static
+    {
+        return $this->afterCreating(function (User $user): void {
+            $user->organizations()->detach();
+        });
     }
 }

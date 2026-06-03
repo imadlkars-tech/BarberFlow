@@ -50,7 +50,7 @@ class BookingService
             Log::info("Reservation #{$reservation->id} has been cancelled.");
 
             // Clear cache for analytics
-            app(AnalyticsService::class)->clearAllCacheForReservation($reservation->barber_id);
+            app(AnalyticsService::class)->clearAllCacheForReservation($reservation->barber_id, $reservation->organization_id);
         });
     }
 
@@ -99,7 +99,7 @@ class BookingService
             Log::info("Reservation #{$reservation->id} rescheduled to {$date} ({$startTime} - {$endTime}).");
 
             // Clear cache for analytics
-            app(AnalyticsService::class)->clearAllCacheForReservation($barberId);
+            app(AnalyticsService::class)->clearAllCacheForReservation($barberId, $reservation->organization_id);
         });
     }
 
@@ -126,7 +126,7 @@ class BookingService
             Log::info("Reservation #{$reservation->id} has been confirmed by barber.");
 
             // Clear cache for analytics
-            app(AnalyticsService::class)->clearAllCacheForReservation($reservation->barber_id);
+            app(AnalyticsService::class)->clearAllCacheForReservation($reservation->barber_id, $reservation->organization_id);
         });
     }
 }

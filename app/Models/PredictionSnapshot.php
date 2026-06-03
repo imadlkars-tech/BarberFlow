@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 class PredictionSnapshot extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     protected $guarded = [];
 
     protected $casts = [
@@ -37,3 +38,4 @@ class PredictionSnapshot extends Model
             : $query->whereNull('barber_id');
     }
 }
+

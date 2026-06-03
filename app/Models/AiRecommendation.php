@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 class AiRecommendation extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     protected $guarded = [];
 
     protected $casts = [
@@ -57,3 +58,4 @@ class AiRecommendation extends Model
         $this->update(['clicked_at' => now()]);
     }
 }
+

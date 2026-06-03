@@ -16,12 +16,12 @@ class AnalyticsService
     public function getAdminStats()
     {
         return [
-            'totalUsers' => Cache::remember('admin_total_users', 600, fn() => User::count()),
-            'totalReservations' => Cache::remember('admin_total_reservations', 600, fn() => Reservation::count()),
-            'activeBarbers' => Cache::remember('admin_active_barbers', 600, fn() => Barber::count()),
-            'reservationsToday' => Cache::remember('admin_reservations_today', 300, fn() => Reservation::whereDate('reservation_date', Carbon::today())->count()),
-            'totalRevenue' => Cache::remember('admin_total_revenue', 600, fn() => Payment::whereIn('status', ['completed', 'paid'])->sum('amount')),
-            'monthlyRevenue' => Cache::remember('admin_monthly_revenue', 600, fn() => Payment::whereIn('status', ['completed', 'paid'])
+            'totalUsers' => Cache::remember($this->cacheKey('admin_total_users'), 600, fn() => $this->usersForCurrentOrganization()->count()),
+            'totalReservations' => Cache::remember($this->cacheKey('admin_total_reservations'), 600, fn() => Reservation::count()),
+            'activeBarbers' => Cache::remember($this->cacheKey('admin_active_barbers'), 600, fn() => Barber::count()),
+            'reservationsToday' => Cache::remember($this->cacheKey('admin_reservations_today'), 300, fn() => Reservation::whereDate('reservation_date', Carbon::today())->count()),
+            'totalRevenue' => Cache::remember($this->cacheKey('admin_total_revenue'), 600, fn() => Payment::whereIn('status', ['completed', 'paid'])->sum('amount')),
+            'monthlyRevenue' => Cache::remember($this->cacheKey('admin_monthly_revenue'), 600, fn() => Payment::whereIn('status', ['completed', 'paid'])
                 ->where('created_at', '>=', Carbon::now()->startOfMonth())
                 ->sum('amount')),
             'latestReservations' => Reservation::with(['user', 'barber.user'])
@@ -48,25 +48,28 @@ class AnalyticsService
                 ->get(),
             
             // Historical & Aggregate data - cached
-            'totalBookings' => Cache::remember("barber_total_bookings_{$barberId}", 600, fn() => Reservation::where('barber_id', $barberId)->count()),
-            'monthlyEarnings' => Cache::remember("barber_monthly_earnings_{$barberId}", 600, fn() => Reservation::where('barber_id', $barberId)
+            'totalBookings' => Cache::remember($this->cacheKey("barber_total_bookings_{$barberId}"), 600, fn() => Reservation::where('barber_id', $barberId)->count()),
+            'monthlyEarnings' => Cache::remember($this->cacheKey("barber_monthly_earnings_{$barberId}"), 600, fn() => Reservation::where('barber_id', $barberId)
                 ->where('status', 'confirmed')
                 ->where('reservation_date', '>=', Carbon::now()->startOfMonth())
                 ->sum('total_price')),
-            'completedReservations' => Cache::remember("barber_completed_reservations_{$barberId}", 600, fn() => Reservation::where('barber_id', $barberId)
+            'completedReservations' => Cache::remember($this->cacheKey("barber_completed_reservations_{$barberId}"), 600, fn() => Reservation::where('barber_id', $barberId)
                 ->where('status', 'confirmed')
                 ->where('reservation_date', '<', Carbon::now()->toDateString())
                 ->count()),
-            'busiestDays' => Cache::remember("barber_busiest_days_{$barberId}", 600, fn() => Reservation::where('barber_id', $barberId)
+            'busiestDays' => Cache::remember($this->cacheKey("barber_busiest_days_{$barberId}"), 600, fn() => Reservation::where('barber_id', $barberId)
                 ->selectRaw('reservation_date, count(*) as count')
                 ->groupBy('reservation_date')
                 ->orderByDesc('count')
                 ->limit(3)
                 ->get()),
-            'topServices' => Cache::remember("barber_top_services_{$barberId}", 600, fn() => DB::table('reservation_service')
+            'topServices' => Cache::remember($this->cacheKey("barber_top_services_{$barberId}"), 600, fn() => DB::table('reservation_service')
                 ->join('reservations', 'reservation_service.reservation_id', '=', 'reservations.id')
                 ->join('services', 'reservation_service.service_id', '=', 'services.id')
                 ->where('reservations.barber_id', $barberId)
+                ->when($this->currentOrgId(), fn ($query, $orgId) => $query
+                    ->where('reservations.organization_id', $orgId)
+                    ->where('services.organization_id', $orgId))
                 ->select('services.name', DB::raw('count(*) as count'))
                 ->groupBy('services.id', 'services.name')
                 ->orderByDesc('count')
@@ -75,33 +78,59 @@ class AnalyticsService
         ];
     }
 
-    public function clearAdminCache()
+    public function clearAdminCache(?int $organizationId = null)
     {
-        Cache::forget('admin_total_users');
-        Cache::forget('admin_total_reservations');
-        Cache::forget('admin_active_barbers');
-        Cache::forget('admin_reservations_today');
-        Cache::forget('admin_total_revenue');
-        Cache::forget('admin_monthly_revenue');
+        Cache::forget($this->cacheKey('admin_total_users', $organizationId));
+        Cache::forget($this->cacheKey('admin_total_reservations', $organizationId));
+        Cache::forget($this->cacheKey('admin_active_barbers', $organizationId));
+        Cache::forget($this->cacheKey('admin_reservations_today', $organizationId));
+        Cache::forget($this->cacheKey('admin_total_revenue', $organizationId));
+        Cache::forget($this->cacheKey('admin_monthly_revenue', $organizationId));
+        Cache::forget($this->cacheKey('admin.dashboard.stats', $organizationId));
+        Cache::forget($this->cacheKey('analytics:summary', $organizationId));
+        Cache::forget($this->cacheKey('analytics:pro:v2', $organizationId));
         Cache::forget('admin.dashboard.stats');
         Cache::forget('analytics:summary');
         Cache::forget('analytics:pro:v2');
         Cache::forget('barbers:list:version');
+        Cache::forget('barbers:top:org:' . ($organizationId ?? $this->currentOrgId() ?? 'public') . ':10');
         Cache::forget('barbers:top:10');
     }
 
-    public function clearBarberCache(int $barberId)
+    public function clearBarberCache(int $barberId, ?int $organizationId = null)
     {
-        Cache::forget("barber_total_bookings_{$barberId}");
-        Cache::forget("barber_monthly_earnings_{$barberId}");
-        Cache::forget("barber_completed_reservations_{$barberId}");
-        Cache::forget("barber_busiest_days_{$barberId}");
-        Cache::forget("barber_top_services_{$barberId}");
+        Cache::forget($this->cacheKey("barber_total_bookings_{$barberId}", $organizationId));
+        Cache::forget($this->cacheKey("barber_monthly_earnings_{$barberId}", $organizationId));
+        Cache::forget($this->cacheKey("barber_completed_reservations_{$barberId}", $organizationId));
+        Cache::forget($this->cacheKey("barber_busiest_days_{$barberId}", $organizationId));
+        Cache::forget($this->cacheKey("barber_top_services_{$barberId}", $organizationId));
     }
 
-    public function clearAllCacheForReservation(int $barberId)
+    public function clearAllCacheForReservation(int $barberId, ?int $organizationId = null)
     {
-        $this->clearAdminCache();
-        $this->clearBarberCache($barberId);
+        $this->clearAdminCache($organizationId);
+        $this->clearBarberCache($barberId, $organizationId);
+    }
+
+    private function currentOrgId(): ?int
+    {
+        return app()->has('org_id') ? (int) app('org_id') : null;
+    }
+
+    private function cacheKey(string $key, ?int $organizationId = null): string
+    {
+        return $key . ':org:' . ($organizationId ?? $this->currentOrgId() ?? 'none');
+    }
+
+    private function usersForCurrentOrganization()
+    {
+        $query = User::query();
+
+        if ($orgId = $this->currentOrgId()) {
+            $query->whereHas('organizations', fn ($organizationQuery) => $organizationQuery
+                ->where('organizations.id', $orgId));
+        }
+
+        return $query;
     }
 }

@@ -79,7 +79,7 @@ class AutoCompleteReservations extends Command
                     app(LoyaltyService::class)->awardPointsForReservation($reservation);
 
                     // 3. Clear Analytics Caches
-                    app(AnalyticsService::class)->clearAllCacheForReservation($reservation->barber_id);
+                    app(AnalyticsService::class)->clearAllCacheForReservation($reservation->barber_id, $reservation->organization_id);
 
                     $completedCount++;
                 });

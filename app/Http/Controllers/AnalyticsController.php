@@ -13,7 +13,7 @@ class AnalyticsController extends Controller
 {
     public function summary(BarberRankingService $ranking): JsonResponse
     {
-        return response()->json(Cache::remember('analytics:summary', now()->addMinutes(10), function () use ($ranking) {
+        return response()->json(Cache::remember($this->cacheKey('analytics:summary'), now()->addMinutes(10), function () use ($ranking) {
             return [
                 'revenue' => [
                     'total' => (float) Payment::whereIn('status', ['completed', 'paid'])->sum('amount'),
@@ -36,5 +36,15 @@ class AnalyticsController extends Controller
     public function pro(AnalyticsServiceV2 $analytics): JsonResponse
     {
         return response()->json($analytics->dashboard());
+    }
+
+    private function currentOrgId(): ?int
+    {
+        return app()->has('org_id') ? (int) app('org_id') : null;
+    }
+
+    private function cacheKey(string $key): string
+    {
+        return $key . ':org:' . ($this->currentOrgId() ?? 'none');
     }
 }

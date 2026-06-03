@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Payment extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -25,3 +26,4 @@ class Payment extends Model
         return $this->belongsTo(Reservation::class)->withTrashed();
     }
 }
+

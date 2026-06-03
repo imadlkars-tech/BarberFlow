@@ -90,6 +90,7 @@ class BookingController extends Controller
         $page = max((int) $request->input('page', 1), 1);
         $cacheVersion = Cache::rememberForever('barbers:list:version', fn () => now()->timestamp);
         $cacheKey = 'barbers:list:' . $cacheVersion . ':' . sha1(json_encode([
+            'organization_id' => app()->has('org_id') ? (int) app('org_id') : null,
             'search' => $search,
             'city' => $city,
             'rating' => $rating,

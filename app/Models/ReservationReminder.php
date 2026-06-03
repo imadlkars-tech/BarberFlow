@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class ReservationReminder extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     protected $guarded = [];
 
     protected $casts = [
@@ -17,3 +18,4 @@ class ReservationReminder extends Model
         return $this->belongsTo(Reservation::class);
     }
 }
+

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class BarberShop extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -21,3 +22,4 @@ class BarberShop extends Model
         return $this->belongsTo(Barber::class);
     }
 }
+

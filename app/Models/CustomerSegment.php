@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 class CustomerSegment extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     protected $guarded = [];
 
     protected $casts = [
@@ -58,3 +59,4 @@ class CustomerSegment extends Model
         return $query->whereIn('segment', ['at_risk', 'churned']);
     }
 }
+

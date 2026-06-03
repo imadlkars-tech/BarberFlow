@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 class ScheduleException extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
     
     protected $guarded = [];
@@ -16,3 +17,4 @@ class ScheduleException extends Model
         return $this->belongsTo(Barber::class);
     }
 }
+

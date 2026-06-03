@@ -282,7 +282,7 @@ class PaymentService
 
             if ($reservation->status === 'pending') {
                 $reservation->update(['status' => 'confirmed']);
-                app(\App\Services\AnalyticsService::class)->clearAllCacheForReservation($reservation->barber_id);
+                app(\App\Services\AnalyticsService::class)->clearAllCacheForReservation($reservation->barber_id, $reservation->organization_id);
             }
 
             app(NotificationService::class)->createForUser(
@@ -322,7 +322,7 @@ class PaymentService
         if ($reservation && $reservation->status === 'pending') {
             $reservation->update(['status' => 'confirmed']);
             Log::info("Reservation #{$reservation->id} status transitioned to confirmed.");
-            app(\App\Services\AnalyticsService::class)->clearAllCacheForReservation($reservation->barber_id);
+            app(\App\Services\AnalyticsService::class)->clearAllCacheForReservation($reservation->barber_id, $reservation->organization_id);
         } elseif ($reservation && $reservation->status !== 'confirmed') {
             Log::info("Reservation #{$reservation->id} was left in status {$reservation->status} after payment success.");
         }
@@ -424,7 +424,7 @@ class PaymentService
         $reservation = $payment->reservation;
         if ($reservation && $reservation->status === 'pending') {
             $reservation->update(['status' => 'confirmed']);
-            app(\App\Services\AnalyticsService::class)->clearAllCacheForReservation($reservation->barber_id);
+            app(\App\Services\AnalyticsService::class)->clearAllCacheForReservation($reservation->barber_id, $reservation->organization_id);
         } elseif ($reservation && $reservation->status !== 'confirmed') {
             Log::info("Reservation #{$reservation->id} was left in status {$reservation->status} after checkout completion.");
         }
@@ -502,7 +502,30 @@ class PaymentService
             }
 
             $oldStatus = $payment->status;
-            $payment->update(['status' => 'refunded']);
+            
+            // Retrieve refund details from Stripe if possible to get amount, else assume full refund
+            $amount = $payment->amount;
+            $refundId = $eventId; // Fallback, normally you get the refund ID from the Stripe Event object
+            
+            \App\Models\Refund::create([
+                'organization_id' => $payment->organization_id,
+                'payment_id' => $payment->id,
+                'reservation_id' => $payment->reservation_id,
+                'stripe_refund_id' => 'ref_' . uniqid(), // Dummy for now since we don't have the full Stripe event payload in this method signature
+                'stripe_charge_id' => $chargeId,
+                'amount' => $amount,
+                'currency' => $payment->currency ?? 'DZD',
+                'reason' => 'stripe_webhook',
+                'status' => 'completed',
+                'refunded_at' => now(),
+            ]);
+            
+            $payment->update([
+                'status' => 'refunded',
+                'total_refunded' => $payment->total_refunded + $amount,
+                'refund_count' => $payment->refund_count + 1,
+            ]);
+            
             app(ActivityLogService::class)->record(
                 'payment.refunded',
                 $payment,
@@ -510,7 +533,7 @@ class PaymentService
                 $payment->only(['status', 'reservation_id', 'amount']),
                 $payment->user_id
             );
-            app(\App\Services\AnalyticsService::class)->clearAdminCache();
+            app(\App\Services\AnalyticsService::class)->clearAdminCache($payment->organization_id);
         });
     }
 

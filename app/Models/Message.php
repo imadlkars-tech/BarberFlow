@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Message extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -36,3 +37,4 @@ class Message extends Model
         return $this->hasMany(MessageAttachment::class);
     }
 }
+

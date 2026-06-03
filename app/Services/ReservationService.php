@@ -93,7 +93,10 @@ class ReservationService
             EnsureReservationQrCode::dispatch($reservation->id)->afterCommit();
 
             // Invalidate analytics cache
-            app(\App\Services\AnalyticsService::class)->clearAllCacheForReservation($data['barber_id']);
+            app(\App\Services\AnalyticsService::class)->clearAllCacheForReservation(
+                $data['barber_id'],
+                $reservation->organization_id
+            );
 
             return $reservation;
         });
@@ -120,6 +123,19 @@ class ReservationService
 
         if ($excludeId) {
             $query->where('id', '!=', $excludeId);
+        }
+
+        // Generate a deterministic integer lock key for the barber
+        $lockKey = crc32('barber_reservation_' . $barberId);
+
+        // Try to acquire an advisory lock for PostgreSQL
+        $isPostgres = DB::connection()->getDriverName() === 'pgsql';
+        if ($isPostgres) {
+            $lockAcquired = DB::selectOne("SELECT pg_try_advisory_xact_lock(?) AS acquired", [$lockKey])->acquired ?? false;
+            if (!$lockAcquired) {
+                Log::warning("Advisory lock failed: Barber #{$barberId} is currently being booked by another transaction.");
+                throw new Exception("The system is currently processing another booking for this barber. Please try again.");
+            }
         }
 
         $conflicting = $query->where(function ($query) use ($checkStartTime, $checkEndTime) {

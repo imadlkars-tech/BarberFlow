@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class LoyaltyTransaction extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -74,3 +75,4 @@ class LoyaltyTransaction extends Model
         return $this->expires_at && $this->expires_at->isPast();
     }
 }
+

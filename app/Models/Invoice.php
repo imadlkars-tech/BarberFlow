@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Invoice extends Model
 {
+    use \App\Traits\BelongsToOrganization;
     use HasFactory;
 
     protected $guarded = [];
@@ -25,3 +26,4 @@ class Invoice extends Model
         return $this->belongsTo(Subscription::class);
     }
 }
+

@@ -40,7 +40,7 @@ class AdminDashboardController extends Controller
 
     private function getDashboardStats(): array
     {
-        return Cache::remember('admin.dashboard.stats', self::STATS_TTL, function () {
+        return Cache::remember($this->cacheKey('admin.dashboard.stats'), self::STATS_TTL, function () {
             $latestReservations = Reservation::with([
                     'user:id,name,email',
                     'barber.user:id,name,email',
@@ -54,7 +54,7 @@ class AdminDashboardController extends Controller
                 ->get();
 
             return [
-                'totalUsers' => User::count(),
+                'totalUsers' => $this->usersForCurrentOrganization()->count(),
                 'totalReservations' => Reservation::count(),
                 'activeBarbers' => Barber::count(),
                 'reservationsToday' => Reservation::whereDate('reservation_date', now()->toDateString())->count(),
@@ -187,12 +187,36 @@ class AdminDashboardController extends Controller
         RecalculateCustomerSegmentsJob::dispatch();
         GeneratePredictionsJob::dispatch();
         
-        User::where('role', 'client')->chunk(100, function ($users) {
+        $this->usersForCurrentOrganization()
+            ->where('role', 'client')
+            ->chunk(100, function ($users) {
             foreach ($users as $user) {
                 GenerateRecommendationsJob::dispatch($user->id);
             }
         });
 
         return redirect()->back()->with('success', 'AI jobs dispatched successfully. Snapshots will update in the background.');
+    }
+
+    private function currentOrgId(): ?int
+    {
+        return app()->has('org_id') ? (int) app('org_id') : null;
+    }
+
+    private function cacheKey(string $key): string
+    {
+        return $key . ':org:' . ($this->currentOrgId() ?? 'none');
+    }
+
+    private function usersForCurrentOrganization()
+    {
+        $query = User::query();
+
+        if ($orgId = $this->currentOrgId()) {
+            $query->whereHas('organizations', fn ($organizationQuery) => $organizationQuery
+                ->where('organizations.id', $orgId));
+        }
+
+        return $query;
     }
 }

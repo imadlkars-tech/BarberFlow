@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Barber;
 use App\Models\BarberShop;
 use App\Models\Location;
+use App\Models\Organization;
 use App\Models\Schedule;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
@@ -52,7 +53,7 @@ class RegisteredUserController extends Controller
             'longitude' => ['required_if:role,barber', 'nullable', 'numeric', 'between:-180,180'],
         ]);
 
-        $user = DB::transaction(function () use ($validated) {
+        [$user, $organization] = DB::transaction(function () use ($validated) {
             $user = User::create([
                 'name' => $validated['name'],
                 'email' => strtolower($validated['email']),
@@ -60,8 +61,25 @@ class RegisteredUserController extends Controller
                 'password' => Hash::make($validated['password']),
             ]);
 
+            $organizationName = $validated['role'] === 'barber'
+                ? $validated['shop_name']
+                : $validated['name'] . ' Organization';
+
+            $organization = Organization::create([
+                'name' => $organizationName,
+                'slug' => $this->uniqueOrganizationSlug($organizationName),
+                'email' => $user->email,
+                'phone' => $validated['contact_phone'] ?? null,
+                'is_active' => true,
+            ]);
+
+            $user->organizations()->attach($organization->id, [
+                'role' => 'owner',
+            ]);
+
             if ($validated['role'] === 'barber') {
                 $barber = Barber::create([
+                    'organization_id' => $organization->id,
                     'user_id' => $user->id,
                     'bio' => $validated['bio'],
                     'experience_years' => (int) $validated['experience_years'],
@@ -89,6 +107,7 @@ class RegisteredUserController extends Controller
                 ]);
 
                 BarberShop::create([
+                    'organization_id' => $organization->id,
                     'barber_id' => $barber->id,
                     'location_id' => $location->id,
                     'name' => $validated['shop_name'],
@@ -98,16 +117,17 @@ class RegisteredUserController extends Controller
                     'logo_url' => 'https://ui-avatars.com/api/?name=' . urlencode($validated['shop_name']) . '&size=256&background=002030&color=fff',
                 ]);
 
-                $this->createDefaultSchedules($barber);
+                $this->createDefaultSchedules($barber, $organization->id);
             }
 
-            return $user;
+            return [$user, $organization];
         });
 
         event(new Registered($user));
 
         Auth::login($user);
         $request->session()->regenerate();
+        $request->session()->put('organization_id', $organization->id);
 
         $target = $user->redirectPath();
 
@@ -129,6 +149,19 @@ class RegisteredUserController extends Controller
         $suffix = 2;
 
         while (Barber::where('slug', $slug)->exists()) {
+            $slug = $base . '-' . $suffix++;
+        }
+
+        return $slug;
+    }
+
+    private function uniqueOrganizationSlug(string $name): string
+    {
+        $base = Str::slug($name) ?: 'organization';
+        $slug = $base;
+        $suffix = 2;
+
+        while (Organization::where('slug', $slug)->exists()) {
             $slug = $base . '-' . $suffix++;
         }
 
@@ -168,10 +201,11 @@ class RegisteredUserController extends Controller
         ];
     }
 
-    private function createDefaultSchedules(Barber $barber): void
+    private function createDefaultSchedules(Barber $barber, int $organizationId): void
     {
         foreach ([1, 2, 3, 4, 5, 6] as $dayOfWeek) {
             Schedule::create([
+                'organization_id' => $organizationId,
                 'barber_id' => $barber->id,
                 'day_of_week' => $dayOfWeek,
                 'start_time' => '09:00',
