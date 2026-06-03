@@ -97,8 +97,14 @@ class Reservation extends Model
         static::updating(function ($reservation) {
             // If the reservation is locked (e.g. payment confirmed), prevent modifying critical fields.
             // Only allow status changes (like completed/cancelled).
-            if ($reservation->locked_at && !$reservation->isDirty('status')) {
-                $dirty = array_diff(array_keys($reservation->getDirty()), ['status', 'updated_at']);
+            if ($reservation->getOriginal('locked_at')) {
+                $dirty = array_diff(array_keys($reservation->getDirty()), [
+                    'status',
+                    'updated_at',
+                    'cancelled_at',
+                    'no_show_marked_at',
+                ]);
+
                 if (!empty($dirty)) {
                     throw new \DomainException('Reservation is locked after payment. Cannot modify: ' . implode(', ', $dirty));
                 }

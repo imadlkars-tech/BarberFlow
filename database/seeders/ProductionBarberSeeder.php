@@ -6,6 +6,7 @@ use App\Models\Barber;
 use App\Models\BarberShop;
 use App\Models\Hairstyle;
 use App\Models\Location;
+use App\Models\Organization;
 use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\Schedule;
@@ -179,6 +180,8 @@ class ProductionBarberSeeder extends Seeder
                 $client->restore();
             }
 
+            $this->attachUserToDefaultOrganization($client, 'client');
+
             $clients->push($client);
         }
 
@@ -265,6 +268,8 @@ class ProductionBarberSeeder extends Seeder
         if ($user->trashed()) {
             $user->restore();
         }
+
+        $this->attachUserToDefaultOrganization($user, 'barber');
 
         return $user;
     }
@@ -606,5 +611,21 @@ class ProductionBarberSeeder extends Seeder
     private function unsplashUrl(string $photoId, int $width, int $height): string
     {
         return "https://images.unsplash.com/{$photoId}?auto=format&fit=crop&w={$width}&h={$height}&q=85";
+    }
+
+    private function attachUserToDefaultOrganization(User $user, string $role): void
+    {
+        $organization = Organization::query()
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->first() ?: Organization::create([
+                'name' => 'Default Organization',
+                'slug' => 'default-org',
+                'is_active' => true,
+            ]);
+
+        $user->organizations()->syncWithoutDetaching([
+            $organization->id => ['role' => $role],
+        ]);
     }
 }

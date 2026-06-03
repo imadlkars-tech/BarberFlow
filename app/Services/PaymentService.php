@@ -478,7 +478,7 @@ class PaymentService
             'charge_id' => $chargeId,
         ]);
 
-        DB::transaction(function () use ($paymentIntentId, $chargeId) {
+        DB::transaction(function () use ($eventId, $paymentIntentId, $chargeId) {
             if (! $paymentIntentId && ! $chargeId) {
                 Log::warning('Refund webhook missing payment_intent and charge identifiers.');
                 return;
@@ -505,13 +505,12 @@ class PaymentService
             
             // Retrieve refund details from Stripe if possible to get amount, else assume full refund
             $amount = $payment->amount;
-            $refundId = $eventId; // Fallback, normally you get the refund ID from the Stripe Event object
-            
+
             \App\Models\Refund::create([
                 'organization_id' => $payment->organization_id,
                 'payment_id' => $payment->id,
                 'reservation_id' => $payment->reservation_id,
-                'stripe_refund_id' => 'ref_' . uniqid(), // Dummy for now since we don't have the full Stripe event payload in this method signature
+                'stripe_refund_id' => $eventId,
                 'stripe_charge_id' => $chargeId,
                 'amount' => $amount,
                 'currency' => $payment->currency ?? 'DZD',

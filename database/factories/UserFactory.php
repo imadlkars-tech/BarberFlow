@@ -25,13 +25,7 @@ class UserFactory extends Factory
                 return;
             }
 
-            $organization = Organization::firstOrCreate(
-                ['slug' => 'testing-organization'],
-                [
-                    'name' => 'Testing Organization',
-                    'is_active' => true,
-                ]
-            );
+            $organization = $this->resolveTestingOrganization();
 
             $user->organizations()->attach($organization->id, [
                 'role' => $user->role === 'admin' ? 'owner' : $user->role,
@@ -71,5 +65,32 @@ class UserFactory extends Factory
         return $this->afterCreating(function (User $user): void {
             $user->organizations()->detach();
         });
+    }
+
+    private function resolveTestingOrganization(): Organization
+    {
+        $sessionOrganizationId = session()->get('organization_id');
+
+        if (is_numeric($sessionOrganizationId)) {
+            $organization = Organization::query()
+                ->whereKey((int) $sessionOrganizationId)
+                ->where('is_active', true)
+                ->first();
+
+            if ($organization) {
+                return $organization;
+            }
+        }
+
+        return Organization::query()
+            ->where('is_active', true)
+            ->orderByDesc('id')
+            ->first() ?: Organization::firstOrCreate(
+                ['slug' => 'testing-organization'],
+                [
+                    'name' => 'Testing Organization',
+                    'is_active' => true,
+                ]
+            );
     }
 }
